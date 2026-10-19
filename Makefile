@@ -22,6 +22,7 @@ tests/run_tests: tests/test_main.c $(LIBOBJ) $(wildcard tests/*.h)
 test: knight tests/run_tests
 	./tests/run_tests
 	sh tests/uci_session.sh ./knight
+	sh tests/cli_test.sh ./knight
 
 debug:
 	$(MAKE) clean
