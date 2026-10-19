@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bench.h"
+#include "eval.h"
 #include "perft.h"
 #include "position.h"
 #include "tt.h"
@@ -69,7 +70,6 @@ int main(int argc, char **argv) {
         run_selfplay(argc > 2 ? atol(argv[2]) : 100, argc > 3 ? atoi(argv[3]) : 120);
     } else if (strcmp(cmd, "eval") == 0) {
         if (argc < 3 || !load_fen(&pos, argc, argv, 2)) return 2;
-        extern int evaluate(const Position *);
         printf("%d\n", evaluate(&pos));
     } else {
         usage();
