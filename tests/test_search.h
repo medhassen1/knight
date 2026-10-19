@@ -127,16 +127,17 @@ static void test_mate_in_two(void) {
 
 static void test_being_mated_scores_negative(void) {
     Position p;
-    /* Black to move, any move allows Ra8#... black is lost in 1. */
+    /* Black can defend against the back-rank mate, so the score is not a loss. */
     pos_set_fen(&p, "6k1/5ppp/8/8/8/8/5PPP/R5K1 b - - 0 1");
     SearchResult r = search_depth(&p, 4);
     CHECK(r.score < 200); /* not winning; may be roughly equal or lost */
+    /* Black's only move is Kh7, after which White mates in three more plies. */
     pos_set_fen(&p, "7k/8/5K2/8/8/8/8/6R1 b - - 0 1");
-    r = search_depth(&p, 4);
+    r = search_depth(&p, 6);
     char sc[32];
     format_score(r.score, sc, sizeof sc);
     CHECK(r.score <= -MATE_BOUND);
-    CHECK(strncmp(sc, "mate -", 6) == 0);
+    CHECK_STR(sc, "mate -3");
 }
 
 static void test_no_legal_moves_gives_no_best_move(void) {

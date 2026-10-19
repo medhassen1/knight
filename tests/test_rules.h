@@ -114,11 +114,13 @@ static void test_san_notation(void) {
     CHECK_STR(s, "Rxa8+");
 
     /* Two rooks that can reach d1 need a file to disambiguate. */
-    pos_set_fen(&p, "4k3/8/8/8/8/8/8/R3K2R w - - 0 1");
+    pos_set_fen(&p, "4k3/8/8/8/8/4K3/8/R6R w - - 0 1");
     san_of(&p, "a1d1", s);
-    CHECK_STR(s, "Rad1+");
+    CHECK_STR(s, "Rad1");
     san_of(&p, "h1d1", s);
-    CHECK_STR(s, "Rhd1+");
+    CHECK_STR(s, "Rhd1");
+    san_of(&p, "a1a8", s);
+    CHECK_STR(s, "Ra8+");
 
     /* Rank disambiguation. */
     pos_set_fen(&p, "4k3/R7/8/8/8/8/R7/4K3 w - - 0 1");
