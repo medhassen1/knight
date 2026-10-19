@@ -147,7 +147,7 @@ static void test_en_passant_and_promotion_moves(void) {
     CHECK(parse_uci_move(&p, "a7a8n") != MOVE_NONE);
     CHECK(parse_uci_move(&p, "a7a8") == MOVE_NONE); /* promotion piece required */
     Move list[MAX_MOVES];
-    CHECK(gen_legal(&p, list) == 4 + 3 + 0 + 1 - 1 + 1 || gen_legal(&p, list) > 4);
+    CHECK(gen_legal(&p, list) == 9); /* four promotions plus five king moves */
 }
 
 static void test_pinned_and_check_evasions(void) {
