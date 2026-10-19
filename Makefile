@@ -1,6 +1,6 @@
 CC      ?= gcc
 WARN    := -Wall -Wextra -Wpedantic -Wshadow
-CFLAGS  := -std=c11 -O2 $(WARN) -Isrc
+CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -O2 $(WARN) -Isrc
 LIBSRC  := $(filter-out src/main.c,$(wildcard src/*.c))
 LIBOBJ  := $(LIBSRC:src/%.c=build/%.o)
 
@@ -25,7 +25,7 @@ test: knight tests/run_tests
 
 debug:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc" test
+	$(MAKE) CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc" test
 
 bench: knight
 	./knight bench
