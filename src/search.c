@@ -1,0 +1,256 @@
+#include <stdio.h>
+#include <string.h>
+
+#include "eval.h"
+#include "movegen.h"
+#include "notation.h"
+#include "search.h"
+#include "tt.h"
+#include "util.h"
+
+void (*search_poll_hook)(void) = NULL;
+
+typedef struct {
+    uint64_t nodes;
+    long start;
+    long hard_limit; /* ms, 0 = none */
+    uint64_t max_nodes;
+    bool stopped;
+    bool can_stop;
+    Move killers[MAX_PLY][2];
+    Move pv[MAX_PLY][MAX_PLY];
+    int pv_len[MAX_PLY];
+} SearchState;
+
+static SearchState S;
+static volatile bool stop_requested;
+
+void search_stop(void) { stop_requested = true; }
+
+void search_reset(void) { memset(S.killers, 0, sizeof S.killers); }
+
+static void check_stop(void) {
+    if (search_poll_hook) search_poll_hook();
+    if (!S.can_stop) return;
+    if (stop_requested) S.stopped = true;
+    if (S.hard_limit && now_ms() - S.start >= S.hard_limit) S.stopped = true;
+    if (S.max_nodes && S.nodes >= S.max_nodes) S.stopped = true;
+}
+
+static inline int score_to_tt(int score, int ply) {
+    if (score >= MATE_BOUND) return score + ply;
+    if (score <= -MATE_BOUND) return score - ply;
+    return score;
+}
+
+static inline int score_from_tt(int score, int ply) {
+    if (score >= MATE_BOUND) return score - ply;
+    if (score <= -MATE_BOUND) return score + ply;
+    return score;
+}
+
+static inline bool is_capture(const Position *p, Move m) {
+    int from = MOVE_FROM(m), to = MOVE_TO(m);
+    return p->mailbox[to] != NO_PIECE ||
+           (PIECE_TYPE(p->mailbox[from]) == PAWN && to == p->ep && FILE_OF(from) != FILE_OF(to));
+}
+
+/* Move ordering: hash move, captures by MVV-LVA, promotions, killers. */
+static int score_move(const Position *p, Move m, Move tt_move, int ply) {
+    if (m == tt_move) return 2000000;
+    int from = MOVE_FROM(m), to = MOVE_TO(m);
+    int attacker = PIECE_TYPE(p->mailbox[from]);
+    if (is_capture(p, m)) {
+        int victim = p->mailbox[to] == NO_PIECE ? PAWN : PIECE_TYPE(p->mailbox[to]);
+        return 1000000 + piece_value(victim) * 10 - attacker;
+    }
+    if (MOVE_PROMO(m) == QUEEN) return 900000;
+    if (m == S.killers[ply][0]) return 800000;
+    if (m == S.killers[ply][1]) return 790000;
+    return 0;
+}
+
+static void sort_moves(const Position *p, Move *list, int *scores, int n, Move tt_move, int ply) {
+    for (int i = 0; i < n; i++) scores[i] = score_move(p, list[i], tt_move, ply);
+}
+
+/* Selection sort step: bring the best remaining move to index i. */
+static inline void pick_move(Move *list, int *scores, int n, int i) {
+    int best = i;
+    for (int j = i + 1; j < n; j++)
+        if (scores[j] > scores[best]) best = j;
+    if (best != i) {
+        Move tm = list[i];
+        list[i] = list[best];
+        list[best] = tm;
+        int ts = scores[i];
+        scores[i] = scores[best];
+        scores[best] = ts;
+    }
+}
+
+static int quiesce(Position *p, int alpha, int beta, int ply) {
+    S.nodes++;
+    if ((S.nodes & 2047) == 0) check_stop();
+    if (S.stopped) return 0;
+    if (ply >= MAX_PLY - 1) return evaluate(p);
+
+    int stand = evaluate(p);
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+
+    Move list[MAX_MOVES];
+    int scores[MAX_MOVES];
+    int n = gen_moves(p, list, true);
+    sort_moves(p, list, scores, n, MOVE_NONE, ply);
+    for (int i = 0; i < n; i++) {
+        pick_move(list, scores, n, i);
+        if (!make_move(p, list[i])) continue;
+        int score = -quiesce(p, -beta, -alpha, ply + 1);
+        unmake_move(p);
+        if (S.stopped) return 0;
+        if (score >= beta) return score;
+        if (score > alpha) alpha = score;
+    }
+    return alpha;
+}
+
+static int negamax(Position *p, int depth, int alpha, int beta, int ply) {
+    S.pv_len[ply] = ply;
+    if (ply > 0 && is_draw(p)) return 0;
+    if (ply >= MAX_PLY - 1) return evaluate(p);
+
+    bool check = in_check(p);
+    if (check) depth++;
+    if (depth <= 0) return quiesce(p, alpha, beta, ply);
+
+    S.nodes++;
+    if ((S.nodes & 2047) == 0) check_stop();
+    if (S.stopped) return 0;
+
+    /* Mate distance pruning. */
+    if (alpha < -MATE + ply) alpha = -MATE + ply;
+    if (beta > MATE - ply - 1) beta = MATE - ply - 1;
+    if (alpha >= beta) return alpha;
+
+    Move tt_move = MOVE_NONE;
+    const TTEntry *e = tt_probe(p->hash);
+    if (e) {
+        tt_move = e->move;
+        if (ply > 0 && e->depth >= depth) {
+            int s = score_from_tt(e->score, ply);
+            if (e->flag == TT_EXACT) return s;
+            if (e->flag == TT_LOWER && s >= beta) return s;
+            if (e->flag == TT_UPPER && s <= alpha) return s;
+        }
+    }
+
+    Move list[MAX_MOVES];
+    int scores[MAX_MOVES];
+    int n = gen_moves(p, list, false);
+    sort_moves(p, list, scores, n, tt_move, ply);
+
+    int orig_alpha = alpha, best = -INF_SCORE, legal = 0;
+    Move best_move = MOVE_NONE;
+    for (int i = 0; i < n; i++) {
+        pick_move(list, scores, n, i);
+        Move m = list[i];
+        bool quiet = !is_capture(p, m) && !MOVE_PROMO(m);
+        if (!make_move(p, m)) continue;
+        legal++;
+        int score = -negamax(p, depth - 1, -beta, -alpha, ply + 1);
+        unmake_move(p);
+        if (S.stopped) return 0;
+        if (score > best) {
+            best = score;
+            best_move = m;
+            if (score > alpha) {
+                alpha = score;
+                S.pv[ply][ply] = m;
+                for (int j = ply + 1; j < S.pv_len[ply + 1]; j++) S.pv[ply][j] = S.pv[ply + 1][j];
+                S.pv_len[ply] = S.pv_len[ply + 1] > ply + 1 ? S.pv_len[ply + 1] : ply + 1;
+                if (score >= beta) {
+                    if (quiet && S.killers[ply][0] != m) {
+                        S.killers[ply][1] = S.killers[ply][0];
+                        S.killers[ply][0] = m;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    if (legal == 0) return check ? -MATE + ply : 0;
+
+    int flag = best >= beta ? TT_LOWER : (best > orig_alpha ? TT_EXACT : TT_UPPER);
+    tt_store(p->hash, depth, score_to_tt(best, ply), flag, best_move);
+    return best;
+}
+
+void format_score(int score, char *buf, size_t n) {
+    if (score >= MATE_BOUND) snprintf(buf, n, "mate %d", (MATE - score + 1) / 2);
+    else if (score <= -MATE_BOUND) snprintf(buf, n, "mate %d", -((MATE + score + 1) / 2));
+    else snprintf(buf, n, "cp %d", score);
+}
+
+static long allocate_time(const Limits *l) {
+    if (l->movetime) return l->movetime;
+    if (!l->time_left) return 0;
+    long mtg = l->moves_to_go > 0 ? l->moves_to_go : 30;
+    long t = l->time_left / mtg + l->inc / 2;
+    if (t > l->time_left - 50) t = l->time_left - 50;
+    return t < 1 ? 1 : t;
+}
+
+static void print_info(int depth, int score, long elapsed) {
+    char sc[32];
+    format_score(score, sc, sizeof sc);
+    long ms = elapsed ? elapsed : 1;
+    printf("info depth %d score %s nodes %llu nps %llu time %ld pv", depth, sc,
+           (unsigned long long)S.nodes, (unsigned long long)(S.nodes * 1000 / (uint64_t)ms), elapsed);
+    for (int i = 0; i < S.pv_len[0]; i++) {
+        char mv[8];
+        move_to_uci(S.pv[0][i], mv);
+        printf(" %s", mv);
+    }
+    printf("\n");
+    fflush(stdout);
+}
+
+SearchResult search_run(Position *p, const Limits *limits, bool info) {
+    SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
+    stop_requested = false;
+    S.nodes = 0;
+    S.stopped = false;
+    S.can_stop = false;
+    S.start = now_ms();
+    long alloc = limits->infinite ? 0 : allocate_time(limits);
+    S.hard_limit = alloc;
+    S.max_nodes = limits->max_nodes;
+    memset(S.pv_len, 0, sizeof S.pv_len);
+
+    int max_depth = limits->depth > 0 ? limits->depth : MAX_PLY - 2;
+    if (max_depth > MAX_PLY - 2) max_depth = MAX_PLY - 2;
+
+    for (int d = 1; d <= max_depth; d++) {
+        S.can_stop = d > 1;
+        int score = negamax(p, d, -INF_SCORE, INF_SCORE, 0);
+        if (S.stopped) break;
+        r.score = score;
+        r.depth = d;
+        if (S.pv_len[0] > 0) r.best = S.pv[0][0];
+        r.nodes = S.nodes;
+        r.elapsed_ms = now_ms() - S.start;
+        if (info) print_info(d, score, r.elapsed_ms);
+        if (alloc && r.elapsed_ms * 2 > alloc) break; /* not enough time for another iteration */
+        if (limits->depth == 0 && !limits->infinite && !alloc && !limits->max_nodes && d >= 12) break;
+        if (score >= MATE_BOUND - 0 && d > (MATE - score) + 1 && !limits->infinite) break;
+    }
+    r.nodes = S.nodes;
+    r.elapsed_ms = now_ms() - S.start;
+    if (r.best == MOVE_NONE) {
+        Move list[MAX_MOVES];
+        if (gen_legal(p, list) > 0) r.best = list[0];
+    }
+    return r;
+}
