@@ -6,8 +6,8 @@ searches millions of positions per second and plays sensible, if not yet
 brilliant, chess.
 
 ```
-$ ./knight selfplay 100 40
-1. Nc3 Nc6 2. Nf3 d5 3. e3 e5 4. Bb5 Bg4 5. Bxc6+ bxc6 ...
+$ ./knight selfplay 50 20
+1. Nc3 Nc6 2. Nf3 d5 3. e3 e5 4. Bb5 Bg4 5. Bxc6+ bxc6 6. d3 Nf6 ...
 ```
 
 ## Features
@@ -50,8 +50,8 @@ A UCI session looks like this:
 ```
 position startpos moves e2e4 e7e5
 go depth 6
-info depth 6 score cp 33 nodes 12873 nps 4291000 time 3 pv g1f3 b8c6 ...
-bestmove g1f3
+info depth 6 score cp 0 nodes 202408 nps 4707162 time 43 pv b1c3 b8c6 g1f3 f8c5 d2d3 g8f6
+bestmove b1c3
 ```
 
 ## Source layout
