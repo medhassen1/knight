@@ -12,7 +12,7 @@ push.
 - [x] Material and piece-square evaluation
 - [x] Alpha-beta with iterative deepening, quiescence, TT, killers, MVV-LVA
 - [x] UCI loop with `stop` handling, `bench`, `selfplay`, `eval`, `perft`
-- [x] Unit tests, scripted UCI session, CLI tests, CI workflow
+- [x] Unit tests, randomized invariant tests, scripted UCI session, CLI tests, CI workflow
 
 ## Day 2: a better evaluation
 - [ ] Tapered middlegame/endgame scores
