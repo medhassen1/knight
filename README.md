@@ -1,0 +1,82 @@
+# Knight
+
+A UCI chess engine written in C11 with nothing but libc. Knight is small
+enough to read in an afternoon and strong enough to be a fun opponent: it
+searches millions of positions per second and plays sensible, if not yet
+brilliant, chess.
+
+```
+$ ./knight selfplay 100 40
+1. Nc3 Nc6 2. Nf3 d5 3. e3 e5 4. Bb5 Bg4 5. Bxc6+ bxc6 ...
+```
+
+## Features
+
+- Bitboard board representation with classical ray-based slider attacks
+  (no magic tables to generate, easy to verify)
+- Fully legal move generation: castling, en passant, promotion, pins, checks
+- Make/unmake with incremental Zobrist hashing
+- `perft` verified against the published reference counts
+- Iterative deepening alpha-beta (negamax) with a transposition table,
+  quiescence search, check extensions, mate-distance pruning, MVV-LVA and
+  killer move ordering
+- Material and piece-square evaluation
+- Draw rules: fifty moves, repetition, insufficient material
+- UCI protocol including `go depth|movetime|wtime|btime|nodes|infinite`,
+  `stop` during a search, and the `Hash` option
+- UCI and SAN move notation
+
+## Build and run
+
+```bash
+make            # builds ./knight
+make test       # unit tests, UCI session test, CLI test
+make debug      # same tests with AddressSanitizer and UBSan
+```
+
+Knight speaks UCI on stdin/stdout, so it works with any UCI front end (Arena,
+Cute Chess, lichess-bot, ...). It also has a few direct commands:
+
+```bash
+./knight perft 5                       # 4865609 nodes from the start position
+./knight divide 3 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
+./knight bench 6                       # fixed-depth search benchmark
+./knight selfplay 100 120              # self-play game, 100 ms per move
+./knight eval "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+```
+
+A UCI session looks like this:
+
+```
+position startpos moves e2e4 e7e5
+go depth 6
+info depth 6 score cp 33 nodes 12873 nps 4291000 time 3 pv g1f3 b8c6 ...
+bestmove g1f3
+```
+
+## Source layout
+
+```
+src/types.h       moves, pieces, squares
+src/bitboard.*    attack tables and slider attacks
+src/position.*    board state, FEN, Zobrist keys
+src/makemove.c    make/unmake, attack detection, draw rules
+src/movegen.*     pseudo-legal and legal move generation
+src/notation.*    UCI and SAN move text
+src/perft.*       move generation verification
+src/eval.*        material and piece-square evaluation
+src/tt.*          transposition table
+src/search.*      iterative deepening alpha-beta
+src/uci.*         UCI protocol loop
+src/bench.*       benchmark and self-play drivers
+src/main.c        command line entry point
+tests/            unit tests, UCI session and CLI tests
+docs/             architecture notes and roadmap
+```
+
+See `docs/ARCHITECTURE.md` for how the pieces fit together and
+`docs/ROADMAP.md` for what is planned.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
