@@ -1,6 +1,7 @@
 #include "harness.h"
 #include "test_board.h"
 #include "test_perft.h"
+#include "test_random.h"
 #include "test_rules.h"
 #include "test_search.h"
 
@@ -42,6 +43,9 @@ int main(void) {
     RUN(test_node_limit_stops_search);
     RUN(test_search_avoids_repetition_when_winning);
     RUN(test_transposition_table_basics);
+
+    RUN(test_random_games_keep_invariants);
+    RUN(test_search_returns_legal_moves_from_random_positions);
 
     printf("\n%d checks, %d failures\n", t_checks, t_fails);
     return t_fails ? 1 : 0;
