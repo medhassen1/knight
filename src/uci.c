@@ -1,0 +1,220 @@
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "movegen.h"
+#include "notation.h"
+#include "position.h"
+#include "search.h"
+#include "tt.h"
+#include "uci.h"
+
+#define DEFAULT_HASH_MB 16
+
+/* Input is read through our own buffer so that a running search can poll for
+ * "stop" without losing lines that arrive while it works. */
+static char inbuf[1 << 16];
+static size_t inlen;
+static bool eof_seen;
+static bool quit_requested;
+
+static void fill_input(bool block) {
+    struct pollfd pfd = {STDIN_FILENO, POLLIN, 0};
+    if (poll(&pfd, 1, block ? -1 : 0) <= 0) return;
+    if (inlen >= sizeof inbuf - 1) return;
+    ssize_t k = read(STDIN_FILENO, inbuf + inlen, sizeof inbuf - 1 - inlen);
+    if (k > 0) inlen += (size_t)k;
+    else if (k == 0) eof_seen = true;
+}
+
+static bool pop_line(char *out, size_t n) {
+    char *nl = memchr(inbuf, '\n', inlen);
+    size_t len;
+    if (nl) {
+        len = (size_t)(nl - inbuf);
+    } else if (eof_seen && inlen > 0) {
+        len = inlen;
+    } else {
+        return false;
+    }
+    size_t copy = len < n - 1 ? len : n - 1;
+    memcpy(out, inbuf, copy);
+    out[copy] = 0;
+    if (copy > 0 && out[copy - 1] == '\r') out[copy - 1] = 0;
+    size_t consumed = nl ? len + 1 : len;
+    memmove(inbuf, inbuf + consumed, inlen - consumed);
+    inlen -= consumed;
+    return true;
+}
+
+/* Called from inside the search: act on stop/quit/isready at the head of the queue. */
+static void search_poll(void) {
+    fill_input(false);
+    char line[256];
+    for (;;) {
+        char *nl = memchr(inbuf, '\n', inlen);
+        if (!nl) return;
+        size_t len = (size_t)(nl - inbuf);
+        if (len >= sizeof line) return;
+        memcpy(line, inbuf, len);
+        line[len] = 0;
+        if (len && line[len - 1] == '\r') line[len - 1] = 0;
+        if (strcmp(line, "stop") == 0) {
+            pop_line(line, sizeof line);
+            search_stop();
+        } else if (strcmp(line, "quit") == 0) {
+            pop_line(line, sizeof line);
+            quit_requested = true;
+            search_stop();
+        } else if (strcmp(line, "isready") == 0) {
+            pop_line(line, sizeof line);
+            printf("readyok\n");
+            fflush(stdout);
+        } else {
+            return;
+        }
+    }
+}
+
+static char *next_token(char **s) {
+    while (**s == ' ' || **s == '\t') (*s)++;
+    if (!**s) return NULL;
+    char *start = *s;
+    while (**s && **s != ' ' && **s != '\t') (*s)++;
+    if (**s) *(*s)++ = 0;
+    return start;
+}
+
+static void cmd_position(Position *p, char *args) {
+    char *tok = next_token(&args);
+    if (!tok) return;
+    if (strcmp(tok, "startpos") == 0) {
+        pos_startpos(p);
+        tok = next_token(&args);
+    } else if (strcmp(tok, "fen") == 0) {
+        char fen[128] = "";
+        while ((tok = next_token(&args)) && strcmp(tok, "moves") != 0) {
+            if (strlen(fen) + strlen(tok) + 2 < sizeof fen) {
+                if (fen[0]) strcat(fen, " ");
+                strcat(fen, tok);
+            }
+        }
+        if (!pos_set_fen(p, fen)) {
+            printf("info string invalid fen\n");
+            fflush(stdout);
+            pos_startpos(p);
+            return;
+        }
+    } else {
+        return;
+    }
+    if (tok && strcmp(tok, "moves") == 0) {
+        while ((tok = next_token(&args))) {
+            Move m = parse_uci_move(p, tok);
+            if (m == MOVE_NONE || !make_move(p, m)) {
+                printf("info string illegal move %s\n", tok);
+                break;
+            }
+        }
+        fflush(stdout);
+    }
+}
+
+static void cmd_go(Position *p, char *args) {
+    Limits lim;
+    memset(&lim, 0, sizeof lim);
+    long wtime = 0, btime = 0, winc = 0, binc = 0;
+    char *tok;
+    while ((tok = next_token(&args))) {
+        if (strcmp(tok, "infinite") == 0) lim.infinite = true;
+        else if (strcmp(tok, "ponder") == 0) continue;
+        else {
+            char *val = next_token(&args);
+            if (!val) break;
+            long v = atol(val);
+            if (strcmp(tok, "depth") == 0) lim.depth = (int)v;
+            else if (strcmp(tok, "movetime") == 0) lim.movetime = v;
+            else if (strcmp(tok, "wtime") == 0) wtime = v;
+            else if (strcmp(tok, "btime") == 0) btime = v;
+            else if (strcmp(tok, "winc") == 0) winc = v;
+            else if (strcmp(tok, "binc") == 0) binc = v;
+            else if (strcmp(tok, "movestogo") == 0) lim.moves_to_go = (int)v;
+            else if (strcmp(tok, "nodes") == 0) lim.max_nodes = (uint64_t)v;
+        }
+    }
+    lim.time_left = p->side == WHITE ? wtime : btime;
+    lim.inc = p->side == WHITE ? winc : binc;
+
+    SearchResult r = search_run(p, &lim, true);
+    char mv[8];
+    move_to_uci(r.best, mv);
+    printf("bestmove %s\n", mv);
+    fflush(stdout);
+}
+
+static void cmd_setoption(char *args) {
+    char *tok = next_token(&args);
+    if (!tok || strcmp(tok, "name") != 0) return;
+    char name[64] = "";
+    while ((tok = next_token(&args)) && strcmp(tok, "value") != 0) {
+        if (strlen(name) + strlen(tok) + 2 < sizeof name) {
+            if (name[0]) strcat(name, " ");
+            strcat(name, tok);
+        }
+    }
+    char *value = tok ? next_token(&args) : NULL;
+    if (strcmp(name, "Hash") == 0 && value) {
+        long mb = atol(value);
+        if (mb < 1) mb = 1;
+        if (mb > 4096) mb = 4096;
+        tt_resize((size_t)mb);
+    }
+}
+
+static void handle_line(Position *p, char *line) {
+    char *rest = line;
+    char *cmd = next_token(&rest);
+    if (!cmd) return;
+    if (strcmp(cmd, "uci") == 0) {
+        printf("id name %s %s\nid author %s\n", ENGINE_NAME, ENGINE_VERSION, ENGINE_AUTHOR);
+        printf("option name Hash type spin default %d min 1 max 4096\n", DEFAULT_HASH_MB);
+        printf("uciok\n");
+    } else if (strcmp(cmd, "isready") == 0) {
+        printf("readyok\n");
+    } else if (strcmp(cmd, "ucinewgame") == 0) {
+        tt_clear();
+        search_reset();
+        pos_startpos(p);
+    } else if (strcmp(cmd, "position") == 0) {
+        cmd_position(p, rest);
+    } else if (strcmp(cmd, "go") == 0) {
+        cmd_go(p, rest);
+    } else if (strcmp(cmd, "setoption") == 0) {
+        cmd_setoption(rest);
+    } else if (strcmp(cmd, "d") == 0) {
+        pos_print(p, stdout);
+    } else if (strcmp(cmd, "quit") == 0) {
+        quit_requested = true;
+    }
+    fflush(stdout);
+}
+
+void uci_loop(void) {
+    static Position pos;
+    pos_startpos(&pos);
+    if (!tt_resize(DEFAULT_HASH_MB)) fprintf(stderr, "warning: could not allocate hash table\n");
+    search_poll_hook = search_poll;
+    char line[4096];
+    while (!quit_requested) {
+        if (pop_line(line, sizeof line)) {
+            handle_line(&pos, line);
+        } else if (eof_seen) {
+            break;
+        } else {
+            fill_input(true);
+        }
+    }
+    search_poll_hook = NULL;
+}
