@@ -1,0 +1,43 @@
+#ifndef KNIGHT_MATCH_H
+#define KNIGHT_MATCH_H
+
+#include <stdint.h>
+#include <stdio.h>
+
+#include "eval.h"
+
+typedef struct {
+    EvalMode a, b;      /* the two players are the same search with different evaluations */
+    int games;          /* total games; each opening is played twice with colours swapped */
+    int depth;          /* fixed search depth per move, 0 = use nodes or movetime */
+    uint64_t nodes;     /* node limit per move, 0 = none */
+    long movetime;      /* milliseconds per move, 0 = none */
+    int max_plies;      /* games longer than this are drawn */
+    bool print_moves;   /* print every game in SAN */
+} MatchConfig;
+
+typedef struct {
+    int wins, draws, losses; /* from A's point of view */
+    int games;
+    double score;            /* (wins + draws / 2) / games */
+    double elo, elo_low, elo_high; /* A minus B, with a 95% interval */
+} MatchResult;
+
+typedef enum { GAME_A_WINS, GAME_DRAW, GAME_B_WINS } GameOutcome;
+
+/* Play one game from `start`. A moves first if a_is_white. */
+GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchConfig *cfg, char *reason, size_t reason_len, FILE *moves_out);
+
+/* Elo difference implied by a score fraction, clamped to +-800. */
+double elo_from_score(double score);
+
+/* Fill score and Elo fields from the win/draw/loss counts. */
+void match_summarize(MatchResult *r);
+
+/* Play cfg->games games and print a result table to `out`. */
+MatchResult run_match(const MatchConfig *cfg, FILE *out);
+
+/* Default configuration used by `knight match`. */
+MatchConfig match_default_config(void);
+
+#endif

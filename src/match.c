@@ -1,0 +1,141 @@
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "match.h"
+#include "movegen.h"
+#include "notation.h"
+#include "openings.h"
+#include "search.h"
+#include "tt.h"
+
+MatchConfig match_default_config(void) {
+    MatchConfig cfg;
+    memset(&cfg, 0, sizeof cfg);
+    cfg.a = EVAL_FULL;
+    cfg.b = EVAL_CLASSIC;
+    cfg.games = 48;
+    cfg.depth = 5;
+    cfg.max_plies = 200;
+    return cfg;
+}
+
+double elo_from_score(double score) {
+    if (score <= 0.0) return -800.0;
+    if (score >= 1.0) return 800.0;
+    double elo = -400.0 * log10(1.0 / score - 1.0);
+    if (elo > 800.0) elo = 800.0;
+    if (elo < -800.0) elo = -800.0;
+    return elo;
+}
+
+void match_summarize(MatchResult *r) {
+    r->games = r->wins + r->draws + r->losses;
+    if (r->games == 0) {
+        r->score = 0.5;
+        r->elo = r->elo_low = r->elo_high = 0.0;
+        return;
+    }
+    double n = r->games;
+    r->score = (r->wins + r->draws / 2.0) / n;
+    double var = (r->wins * pow(1.0 - r->score, 2) + r->draws * pow(0.5 - r->score, 2) + r->losses * pow(r->score, 2)) / n;
+    double se = sqrt(var / n);
+    r->elo = elo_from_score(r->score);
+    r->elo_low = elo_from_score(r->score - 1.96 * se);
+    r->elo_high = elo_from_score(r->score + 1.96 * se);
+}
+
+/* Winning scores this large for this many plies in a row end the game early. */
+#define ADJUDICATE_SCORE 900
+#define ADJUDICATE_PLIES 6
+
+GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchConfig *cfg, char *reason, size_t reason_len, FILE *moves_out) {
+    static Position pos;
+    pos = *start;
+    tt_clear();
+    search_reset();
+    int streak = 0, streak_side = -1; /* consecutive plies where one colour is clearly winning */
+    for (int ply = 0; ply < cfg->max_plies; ply++) {
+        Move legal[MAX_MOVES];
+        if (gen_legal(&pos, legal) == 0) {
+            if (!in_check(&pos)) {
+                snprintf(reason, reason_len, "stalemate");
+                return GAME_DRAW;
+            }
+            snprintf(reason, reason_len, "checkmate");
+            bool white_won = pos.side == BLACK;
+            return white_won == a_is_white ? GAME_A_WINS : GAME_B_WINS;
+        }
+        if (is_draw(&pos)) {
+            snprintf(reason, reason_len, "draw by rule");
+            return GAME_DRAW;
+        }
+        bool a_to_move = (pos.side == WHITE) == a_is_white;
+        eval_set_mode(a_to_move ? cfg->a : cfg->b);
+        Limits lim;
+        memset(&lim, 0, sizeof lim);
+        lim.depth = cfg->depth;
+        lim.max_nodes = cfg->nodes;
+        lim.movetime = cfg->movetime;
+        SearchResult r = search_run(&pos, &lim, false);
+        eval_set_mode(EVAL_FULL);
+        if (moves_out) {
+            char san[16];
+            move_to_san(&pos, r.best, san);
+            if (pos.side == WHITE) fprintf(moves_out, "%d. ", pos.fullmove);
+            fprintf(moves_out, "%s ", san);
+        }
+        if (r.best == MOVE_NONE || !make_move(&pos, r.best)) {
+            snprintf(reason, reason_len, "engine failed to move");
+            return GAME_DRAW;
+        }
+        int white_score = pos.side == BLACK ? r.score : -r.score; /* r.score was for the mover */
+        int leader = white_score >= ADJUDICATE_SCORE ? WHITE : white_score <= -ADJUDICATE_SCORE ? BLACK : -1;
+        if (leader >= 0 && leader == streak_side) streak++;
+        else streak = leader >= 0 ? 1 : 0;
+        streak_side = leader;
+        if (streak >= ADJUDICATE_PLIES) {
+            snprintf(reason, reason_len, "adjudicated");
+            return (leader == WHITE) == a_is_white ? GAME_A_WINS : GAME_B_WINS;
+        }
+    }
+    snprintf(reason, reason_len, "move limit");
+    return GAME_DRAW;
+}
+
+static const char *mode_name(EvalMode m) { return m == EVAL_FULL ? "full" : "classic"; }
+
+MatchResult run_match(const MatchConfig *cfg, FILE *out) {
+    MatchResult res;
+    memset(&res, 0, sizeof res);
+    if (tt_entries() == 0) tt_resize(16);
+    fprintf(out, "match: %s vs %s, ", mode_name(cfg->a), mode_name(cfg->b));
+    if (cfg->depth) fprintf(out, "depth %d, ", cfg->depth);
+    if (cfg->nodes) fprintf(out, "%llu nodes, ", (unsigned long long)cfg->nodes);
+    if (cfg->movetime) fprintf(out, "%ld ms/move, ", cfg->movetime);
+    fprintf(out, "%d games\n\n", cfg->games);
+    fprintf(out, "%4s  %-8s %-34s %-6s %s\n", "game", "A plays", "opening", "result", "ended by");
+
+    for (int g = 0; g < cfg->games; g++) {
+        int opening = (g / 2) % opening_count();
+        bool a_white = g % 2 == 0;
+        Position start;
+        if (!opening_position(&start, opening)) continue;
+        char reason[32];
+        FILE *moves = cfg->print_moves ? out : NULL;
+        if (moves) fprintf(out, "\n[game %d] ", g + 1);
+        GameOutcome o = play_match_game(&start, a_white, cfg, reason, sizeof reason, moves);
+        if (moves) fprintf(out, "\n");
+        if (o == GAME_A_WINS) res.wins++;
+        else if (o == GAME_B_WINS) res.losses++;
+        else res.draws++;
+        fprintf(out, "%4d  %-8s %-34s %-6s %s\n", g + 1, a_white ? "white" : "black", opening_line(opening),
+                o == GAME_A_WINS ? "A" : o == GAME_B_WINS ? "B" : "draw", reason);
+        fflush(out);
+    }
+    match_summarize(&res);
+    fprintf(out, "\n%-8s %5s %5s %5s %7s %9s %s\n", "", "wins", "draws", "losses", "score", "elo", "95% interval");
+    fprintf(out, "%-8s %5d %5d %5d %6.1f%% %+9.0f [%+.0f, %+.0f]\n", mode_name(cfg->a), res.wins, res.draws, res.losses,
+            res.score * 100.0, res.elo, res.elo_low, res.elo_high);
+    return res;
+}
