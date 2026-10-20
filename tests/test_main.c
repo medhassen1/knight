@@ -4,6 +4,7 @@
 #include "test_random.h"
 #include "test_rules.h"
 #include "test_search.h"
+#include "test_eval.h"
 
 int main(void) {
     engine_init();
@@ -44,8 +45,24 @@ int main(void) {
     RUN(test_search_avoids_repetition_when_winning);
     RUN(test_transposition_table_basics);
 
+    RUN(test_eval_trace_matches_evaluate);
+    RUN(test_eval_phase);
+    RUN(test_eval_tapers_king_placement);
+    RUN(test_eval_bishop_pair);
+    RUN(test_eval_rook_files);
+    RUN(test_eval_pawn_structure);
+    RUN(test_eval_passed_pawns);
+    RUN(test_eval_outposts);
+    RUN(test_eval_king_shelter);
+    RUN(test_eval_endgame_scaling);
+    RUN(test_eval_mop_up);
+    RUN(test_eval_tempo_belongs_to_the_mover);
+    RUN(test_eval_modes);
+    RUN(test_pawn_cache_is_transparent);
+
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
+    RUN(test_eval_symmetry_over_random_games);
 
     printf("\n%d checks, %d failures\n", t_checks, t_fails);
     return t_fails ? 1 : 0;
