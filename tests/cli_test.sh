@@ -7,7 +7,9 @@ fail() { echo "cli test: $1"; exit 1; }
 [ "$($BIN perft 3 r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1 2>/dev/null | tail -1)" = "nodes: 97862" ] || fail "perft 3 kiwipete"
 $BIN divide 2 2>/dev/null | grep -q '^e2e4: 20$' || fail "divide lists e2e4 with 20 replies"
 $BIN divide 2 2>/dev/null | grep -q '^nodes: 400$' || fail "divide total"
-[ "$($BIN eval 4k3/8/8/8/8/8/8/3QK3 w - - 0 1)" -gt 800 ] || fail "eval with an extra queen"
+score=$($BIN eval 4k3/8/8/8/8/8/8/3QK3 w - - 0 1 | sed -n 's/^white score \([-0-9]*\) cp.*/\1/p')
+[ "$score" -gt 800 ] || fail "eval with an extra queen"
+$BIN eval 4k3/8/8/8/8/8/8/3QK3 w - - 0 1 | grep -q '^mobility ' || fail "eval prints the term table"
 $BIN --version | grep -q '^Knight ' || fail "--version"
 $BIN --help | grep -q 'usage:' || fail "--help"
 $BIN perft 2 not a fen 2>&1 | grep -q 'invalid FEN' || fail "bad FEN is reported"
