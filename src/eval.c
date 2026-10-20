@@ -139,9 +139,83 @@ static void score_pieces(const Position *p, EvalContext *cx, EvalTrace *tr) {
     }
 }
 
-static void score_pawns(const Position *p, EvalTrace *tr) {
+static inline int rel_rank(int colour, int sq) { return colour == WHITE ? RANK_OF(sq) : 7 - RANK_OF(sq); }
+
+static inline int king_distance(int a, int b) {
+    int df = abs(FILE_OF(a) - FILE_OF(b)), dr = abs(RANK_OF(a) - RANK_OF(b));
+    return df > dr ? df : dr;
+}
+
+static void score_bishop_pair(const Position *p, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++)
+        if (popcount(p->pc[MAKE_PIECE(c, BISHOP)]) >= 2) add(tr, TERM_BISHOP_PAIR, c, 30, 50);
+}
+
+static void score_rooks(const Position *p, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++) {
+        int enemy = c ^ 1;
+        Bitboard ours = p->pc[MAKE_PIECE(c, PAWN)], theirs = p->pc[MAKE_PIECE(enemy, PAWN)];
+        Bitboard rooks = p->pc[MAKE_PIECE(c, ROOK)];
+        int enemy_king_rank = rel_rank(c, king_sq(p, enemy));
+        while (rooks) {
+            int sq = pop_lsb(&rooks);
+            Bitboard file = file_bb[FILE_OF(sq)];
+            if (!(file & (ours | theirs))) add(tr, TERM_ROOKS, c, 22, 12);
+            else if (!(file & ours)) add(tr, TERM_ROOKS, c, 10, 8);
+            if (rel_rank(c, sq) == 6) {
+                Bitboard seventh = 0xFFULL << (c == WHITE ? 48 : 8);
+                if (enemy_king_rank == 7 || (theirs & seventh)) add(tr, TERM_ROOKS, c, 20, 28);
+            }
+        }
+    }
+}
+
+static void score_outposts(const Position *p, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++) {
+        int enemy = c ^ 1;
+        Bitboard ours = p->pc[MAKE_PIECE(c, PAWN)], theirs = p->pc[MAKE_PIECE(enemy, PAWN)];
+        for (int t = KNIGHT; t <= BISHOP; t++) {
+            Bitboard b = p->pc[MAKE_PIECE(c, t)];
+            while (b) {
+                int sq = pop_lsb(&b);
+                int rr = rel_rank(c, sq);
+                if (rr < 3 || rr > 5) continue;
+                if (attack_span_bb[c][sq] & theirs) continue; /* a pawn could chase it away */
+                bool supported = (pawn_att[enemy][sq] & ours) != 0;
+                int mg = supported ? 22 : 10, eg = supported ? 12 : 6;
+                if (t == BISHOP) mg /= 2, eg /= 2;
+                add(tr, TERM_OUTPOSTS, c, mg, eg);
+            }
+        }
+    }
+}
+
+/* Passed pawns are stronger when their own king is near and the enemy king is far. */
+static void score_passers(const Position *p, const PawnEntry *e, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++) {
+        int enemy = c ^ 1;
+        int forward = c == WHITE ? 8 : -8;
+        Bitboard b = e->passed[c];
+        while (b) {
+            int sq = pop_lsb(&b);
+            int rr = rel_rank(c, sq);
+            if (rr < 3) continue;
+            int stop = sq + forward;
+            int mine = king_distance(king_sq(p, c), stop);
+            int theirs = king_distance(king_sq(p, enemy), stop);
+            int eg = ((theirs * 4 - mine * 2) * (rr - 1)) / 4;
+            if (p->all & BB(stop)) eg -= 6 + rr * 2; /* blockaded */
+            add(tr, TERM_PASSERS, c, 0, eg);
+        }
+    }
+}
+
+static void score_tempo(const Position *p, EvalTrace *tr) { add(tr, TERM_TEMPO, p->side, 12, 4); }
+
+static const PawnEntry *score_pawns(const Position *p, EvalTrace *tr) {
     const PawnEntry *e = pawn_probe(p);
     for (int c = 0; c < 2; c++) add(tr, TERM_PAWNS, c, e->mg[c], e->eg[c]);
+    return e;
 }
 
 int evaluate_trace(const Position *p, EvalTrace *out) {
@@ -155,7 +229,12 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     prepare_context(p, &cx);
     score_material_and_squares(p, tr);
     score_pieces(p, &cx, tr);
-    score_pawns(p, tr);
+    const PawnEntry *pawns = score_pawns(p, tr);
+    score_passers(p, pawns, tr);
+    score_bishop_pair(p, tr);
+    score_rooks(p, tr);
+    score_outposts(p, tr);
+    score_tempo(p, tr);
 
     for (int term = 0; term < TERM_COUNT; term++) {
         tr->mg_total += tr->mg[WHITE][term] - tr->mg[BLACK][term];
