@@ -4,6 +4,7 @@
 
 #include "bench.h"
 #include "eval.h"
+#include "match.h"
 #include "perft.h"
 #include "position.h"
 #include "tt.h"
@@ -18,8 +19,59 @@ static void usage(void) {
            "  knight divide N [FEN]       per-move perft breakdown\n"
            "  knight bench [DEPTH]        fixed-depth search benchmark (default 6)\n"
            "  knight selfplay [MS] [PLY]  engine plays itself (default 100 ms, 120 plies)\n"
-           "  knight eval FEN             static evaluation in centipawns\n"
+           "  knight eval FEN             evaluation of a position, term by term\n"
+           "  knight match [options]      play one evaluation against another\n"
+           "      --games N  --depth D  --nodes N  --movetime MS  --plies N\n"
+           "      --a full|classic  --b full|classic  --moves\n"
            "  knight --version | --help\n");
+}
+
+static bool parse_mode(const char *s, EvalMode *out) {
+    if (strcmp(s, "full") == 0) *out = EVAL_FULL;
+    else if (strcmp(s, "classic") == 0) *out = EVAL_CLASSIC;
+    else return false;
+    return true;
+}
+
+static int cmd_match(int argc, char **argv) {
+    MatchConfig cfg = match_default_config();
+    for (int i = 2; i < argc; i++) {
+        const char *a = argv[i];
+        const char *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if (strcmp(a, "--moves") == 0) {
+            cfg.print_moves = true;
+        } else if (!v) {
+            fprintf(stderr, "error: %s needs a value\n", a);
+            return 2;
+        } else if (strcmp(a, "--games") == 0) {
+            cfg.games = atoi(v);
+        } else if (strcmp(a, "--depth") == 0) {
+            cfg.depth = atoi(v);
+        } else if (strcmp(a, "--nodes") == 0) {
+            cfg.nodes = strtoull(v, NULL, 10);
+            cfg.depth = 0;
+        } else if (strcmp(a, "--movetime") == 0) {
+            cfg.movetime = atol(v);
+            cfg.depth = 0;
+        } else if (strcmp(a, "--plies") == 0) {
+            cfg.max_plies = atoi(v);
+        } else if (strcmp(a, "--a") == 0 || strcmp(a, "--b") == 0) {
+            if (!parse_mode(v, strcmp(a, "--a") == 0 ? &cfg.a : &cfg.b)) {
+                fprintf(stderr, "error: unknown evaluation '%s'\n", v);
+                return 2;
+            }
+        } else {
+            fprintf(stderr, "error: unknown option %s\n", a);
+            return 2;
+        }
+        if (strcmp(a, "--moves") != 0) i++;
+    }
+    if (cfg.games < 1 || cfg.max_plies < 2 || (!cfg.depth && !cfg.nodes && !cfg.movetime)) {
+        fprintf(stderr, "error: need at least one game and a depth, node or time limit\n");
+        return 2;
+    }
+    run_match(&cfg, stdout);
+    return 0;
 }
 
 static bool load_fen(Position *p, int argc, char **argv, int first) {
@@ -68,6 +120,10 @@ int main(int argc, char **argv) {
         run_bench(argc > 2 ? atoi(argv[2]) : 6);
     } else if (strcmp(cmd, "selfplay") == 0) {
         run_selfplay(argc > 2 ? atol(argv[2]) : 100, argc > 3 ? atoi(argv[3]) : 120);
+    } else if (strcmp(cmd, "match") == 0) {
+        int rc = cmd_match(argc, argv);
+        tt_free();
+        return rc;
     } else if (strcmp(cmd, "eval") == 0) {
         if (argc < 3 || !load_fen(&pos, argc, argv, 2)) return 2;
         EvalTrace trace;
