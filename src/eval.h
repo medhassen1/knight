@@ -71,6 +71,13 @@ int evaluate_trace(const Position *p, EvalTrace *trace);
 /* Print the breakdown as a table. */
 void eval_print_trace(const EvalTrace *trace, FILE *out);
 
+/* Evaluation for search nodes that only need to know whether the score is
+ * outside (alpha, beta). When a cheap material-and-square estimate is more
+ * than LAZY_EVAL_MARGIN outside the window the exact value cannot matter, so
+ * the estimate is returned instead of running every term. */
+#define LAZY_EVAL_MARGIN 300
+int evaluate_lazy(const Position *p, int alpha, int beta);
+
 /* Static evaluation in centipawns from the side to move's point of view. */
 int evaluate(const Position *p);
 

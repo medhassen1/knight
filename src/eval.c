@@ -370,6 +370,37 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     return tr->score;
 }
 
+/* Tapered material and piece-square score only, side-to-move relative. */
+static int evaluate_cheap(const Position *p, int *phase_out) {
+    int mg = 0, eg = 0, phase = 0;
+    for (int c = 0; c < 2; c++) {
+        int sign = c == WHITE ? 1 : -1;
+        for (int t = PAWN; t <= KING; t++) {
+            Bitboard b = p->pc[MAKE_PIECE(c, t)];
+            phase += popcount(b) * PHASE_WEIGHT[t];
+            while (b) {
+                int idx = table_index(c, pop_lsb(&b));
+                mg += sign * (MG_VALUE[t] + pst_mg[t][idx]);
+                eg += sign * (EG_VALUE[t] + pst_eg[t][idx]);
+            }
+        }
+    }
+    if (phase > EVAL_PHASE_MAX) phase = EVAL_PHASE_MAX;
+    if (phase_out) *phase_out = phase;
+    int white = (mg * phase + eg * (EVAL_PHASE_MAX - phase)) / EVAL_PHASE_MAX;
+    return p->side == WHITE ? white : -white;
+}
+
+int evaluate_lazy(const Position *p, int alpha, int beta) {
+    if (mode == EVAL_CLASSIC) return evaluate_classic(p);
+    int phase;
+    int cheap = evaluate_cheap(p, &phase);
+    /* Sparse endgames hinge on scaling and mop-up, which the estimate ignores. */
+    if (phase >= 6 && !disabled_terms && (cheap >= beta + LAZY_EVAL_MARGIN || cheap <= alpha - LAZY_EVAL_MARGIN))
+        return cheap;
+    return evaluate_trace(p, NULL);
+}
+
 int evaluate(const Position *p) {
     if (mode == EVAL_CLASSIC) return evaluate_classic(p);
     return evaluate_trace(p, NULL);

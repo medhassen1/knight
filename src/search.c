@@ -95,7 +95,7 @@ static int quiesce(Position *p, int alpha, int beta, int ply) {
     if (S.stopped) return 0;
     if (ply >= MAX_PLY - 1) return evaluate(p);
 
-    int stand = evaluate(p);
+    int stand = evaluate_lazy(p, alpha, beta);
     if (stand >= beta) return stand;
     if (stand > alpha) alpha = stand;
 
