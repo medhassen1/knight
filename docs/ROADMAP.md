@@ -15,12 +15,17 @@ push.
 - [x] Unit tests, randomized invariant tests, scripted UCI session, CLI tests, CI workflow
 
 ## Day 2: a better evaluation
-- [ ] Tapered middlegame/endgame scores
-- [ ] Mobility
-- [ ] King safety (pawn shield, attackers near the king)
-- [ ] Pawn structure: doubled, isolated, passed pawns
-- [ ] Bishop pair, rook on open file, knight outposts
-- [ ] Evaluation unit tests and a symmetry fuzz test
+- [x] Tapered middlegame/endgame scores
+- [x] Mobility
+- [x] King safety (pawn shield, attackers near the king)
+- [x] Pawn structure: doubled, isolated, passed pawns
+- [x] Bishop pair, rook on open file, knight outposts
+- [x] Evaluation unit tests and a symmetry fuzz test
+- [x] Per-term evaluation breakdown (`knight eval`, UCI `eval`) and a pawn hash table
+- [x] Endgame knowledge: drawish scaling, opposite-coloured bishops, mop-up
+- [x] Match runner with Elo estimate, term ablation and seeded openings (`knight match`)
+- [x] EPD tactics runner and a bundled suite (`knight epd`)
+- [x] Lazy evaluation in quiescence and hardware popcount
 
 ## Day 3: a stronger search
 - [ ] Null-move pruning
@@ -34,7 +39,7 @@ push.
 - [ ] Time management using increment, moves to go and search stability
 - [ ] Opening book (polyglot-style or a built-in line table)
 - [ ] Texel-style tuning harness for evaluation weights
-- [ ] Self-play match runner with SPRT-style reporting
+- [ ] SPRT-style stopping rule for the match runner (the runner itself exists)
 
 ## Day 5: release
 - [ ] Benchmarks and nodes-per-second history
