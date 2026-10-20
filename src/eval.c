@@ -210,6 +210,41 @@ static void score_passers(const Position *p, const PawnEntry *e, EvalTrace *tr) 
     }
 }
 
+/* Pawn cover in front of the king and open lines towards it. */
+static void score_king_shield(const Position *p, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++) {
+        int ksq = king_sq(p, c);
+        int kf = FILE_OF(ksq);
+        if (rel_rank(c, ksq) > 1) continue; /* a king in the open has no shelter to measure */
+        Bitboard ours = p->pc[MAKE_PIECE(c, PAWN)], theirs = p->pc[MAKE_PIECE(c ^ 1, PAWN)];
+        int mg = 0;
+        for (int f = kf > 0 ? kf - 1 : 0; f <= (kf < 7 ? kf + 1 : 7); f++) {
+            Bitboard file = file_bb[f];
+            Bitboard shield_rank2 = file & (0xFFULL << (c == WHITE ? 8 : 48));
+            Bitboard shield_rank3 = file & (0xFFULL << (c == WHITE ? 16 : 40));
+            if (ours & shield_rank2) mg += 12;
+            else if (ours & shield_rank3) mg += 6;
+            else mg -= 14;
+            if (!(file & (ours | theirs))) mg -= 12; /* fully open file next to the king */
+            else if (!(file & ours)) mg -= 5;
+        }
+        add(tr, TERM_KING_SAFETY, c, mg, 0);
+    }
+}
+
+/* Danger from enemy pieces bearing down on the squares around the king. */
+static void score_king_attacks(const Position *p, const EvalContext *cx, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++) {
+        int enemy = c ^ 1;
+        if (cx->attackers[enemy] < 2) continue;
+        int units = cx->attack_units[enemy];
+        if (units > 80) units = 80;
+        int danger = units * units / 32;
+        if (!p->pc[MAKE_PIECE(enemy, QUEEN)]) danger /= 4;
+        add(tr, TERM_KING_SAFETY, c, -danger, 0);
+    }
+}
+
 static void score_tempo(const Position *p, EvalTrace *tr) { add(tr, TERM_TEMPO, p->side, 12, 4); }
 
 static const PawnEntry *score_pawns(const Position *p, EvalTrace *tr) {
@@ -231,6 +266,8 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     score_pieces(p, &cx, tr);
     const PawnEntry *pawns = score_pawns(p, tr);
     score_passers(p, pawns, tr);
+    score_king_shield(p, tr);
+    score_king_attacks(p, &cx, tr);
     score_bishop_pair(p, tr);
     score_rooks(p, tr);
     score_outposts(p, tr);
