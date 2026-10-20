@@ -5,6 +5,7 @@
 #include "test_rules.h"
 #include "test_search.h"
 #include "test_eval.h"
+#include "test_epd.h"
 
 int main(void) {
     engine_init();
@@ -59,6 +60,11 @@ int main(void) {
     RUN(test_eval_tempo_belongs_to_the_mover);
     RUN(test_eval_modes);
     RUN(test_pawn_cache_is_transparent);
+
+    RUN(test_epd_parses_operations);
+    RUN(test_epd_ignores_comments_and_rejects_garbage);
+    RUN(test_epd_san_comparison_ignores_marks);
+    RUN(test_epd_best_and_avoid_decisions);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
