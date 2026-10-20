@@ -3,6 +3,7 @@
 
 #include "eval.h"
 #include "eval_classic.h"
+#include "pawns.h"
 
 static EvalMode mode = EVAL_FULL;
 
@@ -29,6 +30,7 @@ void eval_init(void) {
     static bool done = false;
     if (done) return;
     done = true;
+    pawns_init();
     for (int t = KNIGHT; t <= QUEEN; t++)
         for (int i = 0; i < 64; i++) pst_mg[t][i] = pst_eg[t][i] = classic_pst(t)[i];
     for (int i = 0; i < 64; i++) {
@@ -137,6 +139,11 @@ static void score_pieces(const Position *p, EvalContext *cx, EvalTrace *tr) {
     }
 }
 
+static void score_pawns(const Position *p, EvalTrace *tr) {
+    const PawnEntry *e = pawn_probe(p);
+    for (int c = 0; c < 2; c++) add(tr, TERM_PAWNS, c, e->mg[c], e->eg[c]);
+}
+
 int evaluate_trace(const Position *p, EvalTrace *out) {
     EvalTrace local;
     EvalTrace *tr = out ? out : &local;
@@ -148,6 +155,7 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     prepare_context(p, &cx);
     score_material_and_squares(p, tr);
     score_pieces(p, &cx, tr);
+    score_pawns(p, tr);
 
     for (int term = 0; term < TERM_COUNT; term++) {
         tr->mg_total += tr->mg[WHITE][term] - tr->mg[BLACK][term];
