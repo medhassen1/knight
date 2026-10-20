@@ -86,7 +86,7 @@ is why `stop` works without threads.
 
 ## Testing
 
-- `tests/test_*.h`: unit tests (attacks, FEN, make/unmake invariants, perft
+- `tests/test_*.h`: unit tests (attacks, FEN, make/unmake invariants, random games, perft
   reference counts, draw rules, notation, evaluation symmetry, mate puzzles,
   search determinism, transposition table).
 - `tests/uci_session.sh`: scripted UCI session against the real binary,
