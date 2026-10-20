@@ -228,6 +228,19 @@ static void score_passers(const Position *p, const PawnEntry *e, EvalTrace *tr) 
     }
 }
 
+/* King-safety strength knobs, overridable at build time for experiments:
+ * KS_SHIELD_PERCENT scales the pawn shield terms, KS_DANGER_DIV divides the
+ * squared attack units, KS_ATTACKS=0 turns the attacker term off. */
+#ifndef KS_SHIELD_PERCENT
+#define KS_SHIELD_PERCENT 50
+#endif
+#ifndef KS_DANGER_DIV
+#define KS_DANGER_DIV 64
+#endif
+#ifndef KS_ATTACKS
+#define KS_ATTACKS 1
+#endif
+
 /* Pawn cover in front of the king and open lines towards it. */
 static void score_king_shield(const Position *p, EvalTrace *tr) {
     for (int c = 0; c < 2; c++) {
@@ -246,7 +259,7 @@ static void score_king_shield(const Position *p, EvalTrace *tr) {
             if (!(file & (ours | theirs))) mg -= 12; /* fully open file next to the king */
             else if (!(file & ours)) mg -= 5;
         }
-        add(tr, TERM_KING_SAFETY, c, mg, 0);
+        add(tr, TERM_KING_SAFETY, c, mg * KS_SHIELD_PERCENT / 100, 0);
     }
 }
 
@@ -254,10 +267,10 @@ static void score_king_shield(const Position *p, EvalTrace *tr) {
 static void score_king_attacks(const Position *p, const EvalContext *cx, EvalTrace *tr) {
     for (int c = 0; c < 2; c++) {
         int enemy = c ^ 1;
-        if (cx->attackers[enemy] < 2) continue;
+        if (!KS_ATTACKS || cx->attackers[enemy] < 2) continue;
         int units = cx->attack_units[enemy];
         if (units > 80) units = 80;
-        int danger = units * units / 32;
+        int danger = units * units / KS_DANGER_DIV;
         if (!p->pc[MAKE_PIECE(enemy, QUEEN)]) danger /= 4;
         add(tr, TERM_KING_SAFETY, c, -danger, 0);
     }
