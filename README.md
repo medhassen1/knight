@@ -20,7 +20,10 @@ $ ./knight selfplay 50 20
 - Iterative deepening alpha-beta (negamax) with a transposition table,
   quiescence search, check extensions, mate-distance pruning, MVV-LVA and
   killer move ordering
-- Material and piece-square evaluation
+- Tapered evaluation: mobility, pawn structure (with a pawn hash table),
+  passed pawns, king safety, bishop pair, rook files, outposts, endgame
+  scaling and mop-up, with a term-by-term breakdown (`docs/EVAL.md`)
+- A match runner to compare evaluations and an EPD tactics runner
 - Draw rules: fifty moves, repetition, insufficient material
 - UCI protocol including `go depth|movetime|wtime|btime|nodes|infinite`,
   `stop` during a search, and the `Hash` option
@@ -42,7 +45,9 @@ Cute Chess, lichess-bot, ...). It also has a few direct commands:
 ./knight divide 3 "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
 ./knight bench 6                       # fixed-depth search benchmark
 ./knight selfplay 100 120              # self-play game, 100 ms per move
-./knight eval "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+./knight eval "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"   # score broken down by term
+./knight match --games 48 --depth 5    # new evaluation against the day-1 one
+./knight epd tests/epd/tactics.epd     # tactics suite
 ```
 
 A UCI session looks like this:
@@ -64,14 +69,19 @@ src/makemove.c    make/unmake, attack detection, draw rules
 src/movegen.*     pseudo-legal and legal move generation
 src/notation.*    UCI and SAN move text
 src/perft.*       move generation verification
-src/eval.*        material and piece-square evaluation
+src/eval.c        tapered evaluation and its per-term trace
+src/eval_classic.* the day-1 material and piece-square evaluation
+src/pawns.*       pawn structure and the pawn hash table
+src/openings.*    opening lines for varied games
+src/match.*       evaluation-vs-evaluation match runner
+src/epd.*         EPD suite runner
 src/tt.*          transposition table
 src/search.*      iterative deepening alpha-beta
 src/uci.*         UCI protocol loop
 src/bench.*       benchmark and self-play drivers
 src/main.c        command line entry point
 tests/            unit tests, UCI session and CLI tests
-docs/             architecture notes and roadmap
+docs/             architecture, evaluation notes and roadmap
 ```
 
 See `docs/ARCHITECTURE.md` for how the pieces fit together and
