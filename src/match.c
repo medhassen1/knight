@@ -17,6 +17,8 @@ MatchConfig match_default_config(void) {
     cfg.games = 48;
     cfg.depth = 5;
     cfg.max_plies = 200;
+    cfg.random_plies = 2;
+    cfg.seed = 1;
     return cfg;
 }
 
@@ -105,6 +107,27 @@ GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchC
     return GAME_DRAW;
 }
 
+/* Play `count` seeded random legal moves so repeated openings still give different games. */
+static void randomize_opening(Position *p, int count, uint64_t seed) {
+    uint64_t x = seed * 0x9E3779B97F4A7C15ULL + 0x1234567ULL;
+    for (int i = 0; i < count; i++) {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        Move legal[MAX_MOVES];
+        int n = gen_legal(p, legal);
+        if (n == 0 || is_draw(p)) return;
+        if (!make_move(p, legal[x % (uint64_t)n])) return;
+    }
+}
+
+bool match_start_position(const MatchConfig *cfg, int game, Position *out) {
+    int pair = game / 2;
+    if (!opening_position(out, pair % opening_count())) return false;
+    randomize_opening(out, cfg->random_plies, cfg->seed * 1000003ULL + (uint64_t)pair);
+    return true;
+}
+
 static const char *mode_name(EvalMode m) { return m == EVAL_FULL ? "full" : "classic"; }
 
 MatchResult run_match(const MatchConfig *cfg, FILE *out) {
@@ -131,7 +154,7 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
         int opening = (g / 2) % opening_count();
         bool a_white = g % 2 == 0;
         Position start;
-        if (!opening_position(&start, opening)) continue;
+        if (!match_start_position(cfg, g, &start)) continue;
         char reason[32];
         FILE *moves = cfg->print_moves ? out : NULL;
         if (moves) fprintf(out, "\n[game %d] ", g + 1);

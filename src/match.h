@@ -13,6 +13,8 @@ typedef struct {
     int depth;          /* fixed search depth per move, 0 = use nodes or movetime */
     uint64_t nodes;     /* node limit per move, 0 = none */
     long movetime;      /* milliseconds per move, 0 = none */
+    int random_plies;   /* seeded random moves played after each opening line */
+    uint64_t seed;      /* different seeds give different games */
     int max_plies;      /* games longer than this are drawn */
     bool print_moves;   /* print every game in SAN */
 } MatchConfig;
@@ -25,6 +27,11 @@ typedef struct {
 } MatchResult;
 
 typedef enum { GAME_A_WINS, GAME_DRAW, GAME_B_WINS } GameOutcome;
+
+/* The starting position of game number `game` (0-based): an opening line
+ * followed by cfg->random_plies seeded random moves. Games 2k and 2k+1 share
+ * it so each pair swaps colours on identical positions. */
+bool match_start_position(const MatchConfig *cfg, int game, Position *out);
 
 /* Play one game from `start`. A moves first if a_is_white. */
 GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchConfig *cfg, char *reason, size_t reason_len, FILE *moves_out);

@@ -23,6 +23,7 @@ static void usage(void) {
            "  knight eval FEN             evaluation of a position, term by term\n"
            "  knight match [options]      play one evaluation against another\n"
            "      --games N  --depth D  --nodes N  --movetime MS  --plies N\n"
+           "      --random-plies N  --seed S   vary the games (default 2 random plies, seed 1)\n"
            "      --a full|classic  --b full|classic  --moves\n"
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
@@ -70,6 +71,10 @@ static int cmd_match(int argc, char **argv) {
         } else if (strcmp(a, "--movetime") == 0) {
             cfg.movetime = atol(v);
             cfg.depth = 0;
+        } else if (strcmp(a, "--random-plies") == 0) {
+            cfg.random_plies = atoi(v);
+        } else if (strcmp(a, "--seed") == 0) {
+            cfg.seed = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--plies") == 0) {
             cfg.max_plies = atoi(v);
         } else if (strcmp(a, "--a-off") == 0 || strcmp(a, "--b-off") == 0) {
