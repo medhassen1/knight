@@ -243,7 +243,6 @@ SearchResult search_run(Position *p, const Limits *limits, bool info) {
         r.elapsed_ms = now_ms() - S.start;
         if (info) print_info(d, score, r.elapsed_ms);
         if (alloc && r.elapsed_ms * 2 > alloc) break; /* not enough time for another iteration */
-        if (limits->depth == 0 && !limits->infinite && !alloc && !limits->max_nodes && d >= 12) break;
         if (score >= MATE_BOUND - 0 && d > (MATE - score) + 1 && !limits->infinite) break;
     }
     r.nodes = S.nodes;

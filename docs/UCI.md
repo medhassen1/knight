@@ -12,7 +12,7 @@
 | `go wtime W btime B [winc I] [binc I] [movestogo N]` | Allocates `time / movestogo + inc / 2`, with 30 moves assumed when `movestogo` is absent. |
 | `go nodes N` | Stop after about N nodes. |
 | `go infinite` | Search until `stop`. |
-| `go` | With no limits, search to depth 12. |
+| `go` | With no limits, behaves like `go infinite`, as the protocol specifies. |
 | `stop` | Ends the search and prints `bestmove`. |
 | `setoption name Hash value N` | Resizes the transposition table (1 to 4096 MB). |
 | `d` | Prints the board, FEN and hash (a debugging extra). |
