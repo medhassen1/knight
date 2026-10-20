@@ -11,11 +11,15 @@ makemove.c   make/unmake, attacked(), draw rules
 movegen.*    pseudo-legal and legal move lists
 notation.*   UCI and SAN text
 perft.*      correctness oracle for movegen
-eval.*       static evaluation
+eval*.c      static evaluation: tapered full version, classic baseline
+pawns.*      pawn structure with a pawn hash table
 tt.*         transposition table
 search.*     iterative deepening alpha-beta
 uci.*        protocol loop, input polling
 bench.*      bench and self-play drivers
+openings.*   opening lines for varied games
+match.*      evaluation-vs-evaluation match runner
+epd.*        EPD tactics suite runner
 main.c       command line
 ```
 
@@ -56,6 +60,31 @@ in speed, and `perft` verifies it end to end. Castling generation already
 checks that the king does not start in or pass through check; the
 destination square is covered by the same king-safety test.
 
+## Evaluation
+
+`evaluate` is a tapered evaluation: each term yields a middlegame and an
+endgame score, blended by the number of pieces left, then scaled down for
+known drawish endings. The terms (material, piece squares, mobility, pawn
+structure, passed pawns, king safety, bishop pair, rooks, outposts, mop-up,
+tempo) are listed with their weights in `docs/EVAL.md`.
+
+Three design points:
+
+- `evaluate_trace` is the single implementation. `evaluate` calls it with no
+  trace; `knight eval FEN` and the UCI `eval` command print the per-term table.
+- Pawn structure depends only on where the pawns are, so `pawns.c` caches it
+  in a 16 384-entry table keyed by the exact pawn bitboards.
+- `eval_classic.c` keeps the day-1 material and piece-square version. A global
+  mode (`eval_set_mode`) selects it, which is how `knight match` plays the two
+  against each other with the same search.
+
+## Measuring strength
+
+`knight match` plays N games between two evaluation settings from 24 opening
+lines, colours swapped, and reports wins, draws, losses, score and an Elo
+estimate with a 95% interval. `--a-off` / `--b-off` switch individual terms
+off so each can be tested on its own. `knight epd FILE` runs a tactics suite.
+
 ## Search
 
 `search_run` does iterative deepening from depth 1 and keeps the best move of
@@ -91,5 +120,11 @@ is why `stop` works without threads.
   search determinism, transposition table).
 - `tests/uci_session.sh`: scripted UCI session against the real binary,
   including `go infinite` followed by `stop`.
-- `tests/cli_test.sh`: perft, divide, eval, bench determinism, error codes.
+- `tests/test_eval.h`: per-term tests, phase, endgame scaling, trace
+  consistency, pawn cache behaviour and a colour-symmetry fuzz over positions
+  from random games.
+- `tests/test_epd.h` and `tests/epd/tactics.epd`: EPD parsing and a hand-made
+  tactics suite that the CLI test requires to be solved completely.
+- `tests/cli_test.sh`: perft, divide, eval, bench determinism, epd, match,
+  error codes.
 - `make debug` runs all of the above under AddressSanitizer and UBSan.
