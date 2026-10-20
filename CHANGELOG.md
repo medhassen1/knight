@@ -12,4 +12,4 @@
   check extensions, mate distance pruning, MVV-LVA and killer ordering.
 - UCI protocol loop with in-search `stop`, `quit` and `isready` handling.
 - `perft`, `divide`, `bench`, `selfplay` and `eval` commands.
-- Unit tests, a scripted UCI session test and a CLI test.
+- Unit tests, randomized game invariants, a scripted UCI session test and a CLI test.
