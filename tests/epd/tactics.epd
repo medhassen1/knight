@@ -1,0 +1,12 @@
+# Small tactical suite. Each position has an obvious best move that a
+# working search must find at modest depth. Positions are written by hand;
+# bm = best move(s), am = move(s) to avoid.
+6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - bm Ra8#; id "back rank mate";
+6rk/6pp/8/6N1/8/8/8/6K1 w - - bm Nf7#; id "smothered mate";
+r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - bm Qxf7#; id "scholar's mate";
+4k3/3q4/8/8/4N3/8/8/4K3 w - - bm Nf6+; id "knight fork";
+4k3/8/8/8/3q4/8/8/3RK3 w - - bm Rxd4; id "free queen";
+r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - am Nf6; id "stop scholar's mate";
+7k/5Q2/6K1/8/8/8/8/8 w - - bm Qh7# Qg7# Qf8#; id "queen and king mate";
+6k1/8/6K1/8/8/8/8/R7 w - - bm Ra8#; id "rook and king mate";
+3r2k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - bm Rxd8+; id "trade into back rank";
