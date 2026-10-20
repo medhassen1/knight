@@ -70,7 +70,9 @@ int main(int argc, char **argv) {
         run_selfplay(argc > 2 ? atol(argv[2]) : 100, argc > 3 ? atoi(argv[3]) : 120);
     } else if (strcmp(cmd, "eval") == 0) {
         if (argc < 3 || !load_fen(&pos, argc, argv, 2)) return 2;
-        printf("%d\n", evaluate(&pos));
+        EvalTrace trace;
+        evaluate_trace(&pos, &trace);
+        eval_print_trace(&trace, stdout);
     } else {
         usage();
         return 2;

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "eval.h"
 #include "movegen.h"
 #include "notation.h"
 #include "position.h"
@@ -195,6 +196,10 @@ static void handle_line(Position *p, char *line) {
         cmd_setoption(rest);
     } else if (strcmp(cmd, "d") == 0) {
         pos_print(p, stdout);
+    } else if (strcmp(cmd, "eval") == 0) {
+        EvalTrace trace;
+        evaluate_trace(p, &trace);
+        eval_print_trace(&trace, stdout);
     } else if (strcmp(cmd, "quit") == 0) {
         quit_requested = true;
     }
