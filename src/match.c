@@ -72,6 +72,7 @@ GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchC
         }
         bool a_to_move = (pos.side == WHITE) == a_is_white;
         eval_set_mode(a_to_move ? cfg->a : cfg->b);
+        eval_set_disabled_terms(a_to_move ? cfg->a_off : cfg->b_off);
         Limits lim;
         memset(&lim, 0, sizeof lim);
         lim.depth = cfg->depth;
@@ -79,6 +80,7 @@ GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchC
         lim.movetime = cfg->movetime;
         SearchResult r = search_run(&pos, &lim, false);
         eval_set_mode(EVAL_FULL);
+        eval_set_disabled_terms(0);
         if (moves_out) {
             char san[16];
             move_to_san(&pos, r.best, san);
@@ -113,7 +115,16 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
     if (cfg->depth) fprintf(out, "depth %d, ", cfg->depth);
     if (cfg->nodes) fprintf(out, "%llu nodes, ", (unsigned long long)cfg->nodes);
     if (cfg->movetime) fprintf(out, "%ld ms/move, ", cfg->movetime);
-    fprintf(out, "%d games\n\n", cfg->games);
+    fprintf(out, "%d games\n", cfg->games);
+    for (int side = 0; side < 2; side++) {
+        unsigned off = side ? cfg->b_off : cfg->a_off;
+        if (!off) continue;
+        fprintf(out, "%s without:", side ? "B" : "A");
+        for (int t = 0; t <= TERM_COUNT; t++)
+            if (off & (1u << t)) fprintf(out, " %s", t == TERM_COUNT ? "scale" : eval_term_short_name(t));
+        fprintf(out, "\n");
+    }
+    fprintf(out, "\n");
     fprintf(out, "%4s  %-8s %-34s %-6s %s\n", "game", "A plays", "opening", "result", "ended by");
 
     for (int g = 0; g < cfg->games; g++) {

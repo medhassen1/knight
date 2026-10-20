@@ -54,6 +54,17 @@ typedef struct {
 
 extern const char *const eval_term_names[TERM_COUNT];
 
+/* Short command-line names for the terms ("mobility", "king", ...). Returns
+ * the term index, TERM_COUNT for "scale" (the endgame scale factor, which is
+ * not a term but can be switched off the same way), or -1 if unknown. */
+int eval_term_from_name(const char *name);
+const char *eval_term_short_name(int term);
+
+/* Switch terms off (bit i = term i) so a match can measure what each one is
+ * worth. Applies to evaluate() until changed; the default is no terms off. */
+void eval_set_disabled_terms(unsigned mask);
+unsigned eval_get_disabled_terms(void);
+
 /* Like evaluate() but also fills in the per-term breakdown. */
 int evaluate_trace(const Position *p, EvalTrace *trace);
 

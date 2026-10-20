@@ -15,6 +15,24 @@ const char *const eval_term_names[TERM_COUNT] = {
     "bishop pair", "rooks", "outposts", "mop-up", "tempo",
 };
 
+static const char *const term_short_names[TERM_COUNT] = {
+    "material", "pst", "mobility", "pawns", "passers", "king", "bishop-pair", "rooks", "outposts", "mopup", "tempo",
+};
+
+static unsigned disabled_terms;
+
+void eval_set_disabled_terms(unsigned mask) { disabled_terms = mask; }
+unsigned eval_get_disabled_terms(void) { return disabled_terms; }
+
+const char *eval_term_short_name(int term) { return term >= 0 && term < TERM_COUNT ? term_short_names[term] : "?"; }
+
+int eval_term_from_name(const char *name) {
+    if (strcmp(name, "scale") == 0) return TERM_COUNT; /* the endgame scale factor */
+    for (int t = 0; t < TERM_COUNT; t++)
+        if (strcmp(name, term_short_names[t]) == 0) return t;
+    return -1;
+}
+
 /* Middlegame and endgame material, kings excluded. */
 static const int MG_VALUE[6] = {100, 320, 330, 500, 900, 0};
 static const int EG_VALUE[6] = {115, 310, 325, 530, 940, 0};
@@ -322,9 +340,14 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     for (int term = 0; term < TERM_COUNT; term++) provisional += tr->eg[WHITE][term] - tr->eg[BLACK][term];
     int strong = provisional >= 0 ? WHITE : BLACK;
     score_mop_up(p, strong, tr);
-    tr->scale = endgame_scale(p, strong);
+    tr->scale = (disabled_terms & (1u << TERM_COUNT)) ? EVAL_SCALE_NORMAL : endgame_scale(p, strong);
 
     for (int term = 0; term < TERM_COUNT; term++) {
+        if (disabled_terms & (1u << term)) {
+            tr->mg[WHITE][term] = tr->mg[BLACK][term] = 0;
+            tr->eg[WHITE][term] = tr->eg[BLACK][term] = 0;
+            continue;
+        }
         tr->mg_total += tr->mg[WHITE][term] - tr->mg[BLACK][term];
         tr->eg_total += tr->eg[WHITE][term] - tr->eg[BLACK][term];
     }

@@ -24,6 +24,7 @@ static void usage(void) {
            "  knight match [options]      play one evaluation against another\n"
            "      --games N  --depth D  --nodes N  --movetime MS  --plies N\n"
            "      --a full|classic  --b full|classic  --moves\n"
+           "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
 }
@@ -32,6 +33,20 @@ static bool parse_mode(const char *s, EvalMode *out) {
     if (strcmp(s, "full") == 0) *out = EVAL_FULL;
     else if (strcmp(s, "classic") == 0) *out = EVAL_CLASSIC;
     else return false;
+    return true;
+}
+
+/* "mobility,king" -> bit mask; returns false on an unknown name. */
+static bool parse_term_list(const char *list, unsigned *mask) {
+    char buf[128];
+    strncpy(buf, list, sizeof buf - 1);
+    buf[sizeof buf - 1] = 0;
+    *mask = 0;
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+        int t = eval_term_from_name(tok);
+        if (t < 0) return false;
+        *mask |= 1u << t;
+    }
     return true;
 }
 
@@ -57,6 +72,11 @@ static int cmd_match(int argc, char **argv) {
             cfg.depth = 0;
         } else if (strcmp(a, "--plies") == 0) {
             cfg.max_plies = atoi(v);
+        } else if (strcmp(a, "--a-off") == 0 || strcmp(a, "--b-off") == 0) {
+            if (!parse_term_list(v, strcmp(a, "--a-off") == 0 ? &cfg.a_off : &cfg.b_off)) {
+                fprintf(stderr, "error: unknown evaluation term in '%s'\n", v);
+                return 2;
+            }
         } else if (strcmp(a, "--a") == 0 || strcmp(a, "--b") == 0) {
             if (!parse_mode(v, strcmp(a, "--a") == 0 ? &cfg.a : &cfg.b)) {
                 fprintf(stderr, "error: unknown evaluation '%s'\n", v);
