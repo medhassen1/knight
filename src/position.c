@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "position.h"
+#include "eval.h"
 
 uint64_t z_piece[12][64];
 uint64_t z_castle[16];
@@ -22,6 +23,7 @@ void engine_init(void) {
     if (done) return;
     done = true;
     bb_init();
+    eval_init();
     for (int pc = 0; pc < 12; pc++)
         for (int sq = 0; sq < 64; sq++) z_piece[pc][sq] = rng_next();
     for (int i = 0; i < 16; i++) z_castle[i] = rng_next();
