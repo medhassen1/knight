@@ -253,6 +253,50 @@ static const PawnEntry *score_pawns(const Position *p, EvalTrace *tr) {
     return e;
 }
 
+/* Value of a side's pieces other than pawns and the king. */
+static int non_pawn_material(const Position *p, int c) {
+    int total = 0;
+    for (int t = KNIGHT; t <= QUEEN; t++) total += popcount(p->pc[MAKE_PIECE(c, t)]) * MG_VALUE[t];
+    return total;
+}
+
+#define LIGHT_SQUARES_BB 0x55AA55AA55AA55AAULL
+
+/* How much of the advantage `strong` holds can actually be converted, out of
+ * EVAL_SCALE_NORMAL. Catches the textbook fortresses and dead draws. */
+static int endgame_scale(const Position *p, int strong) {
+    int weak = strong ^ 1;
+    int npm_strong = non_pawn_material(p, strong), npm_weak = non_pawn_material(p, weak);
+    int pawns_strong = popcount(p->pc[MAKE_PIECE(strong, PAWN)]);
+
+    if (pawns_strong == 0) {
+        if (npm_strong <= MG_VALUE[BISHOP]) return 0; /* a lone minor cannot win */
+        if (npm_strong == 2 * MG_VALUE[KNIGHT] && npm_weak == 0 && p->pc[MAKE_PIECE(weak, PAWN)] == 0)
+            return 4; /* two knights cannot force mate */
+        if (npm_strong - npm_weak <= MG_VALUE[BISHOP]) return 16; /* e.g. rook against minor piece */
+    }
+
+    /* Opposite-coloured bishops with nothing else: the defender can usually hold. */
+    Bitboard bs = p->pc[MAKE_PIECE(strong, BISHOP)], bw = p->pc[MAKE_PIECE(weak, BISHOP)];
+    if (popcount(bs) == 1 && popcount(bw) == 1 && npm_strong == MG_VALUE[BISHOP] && npm_weak == MG_VALUE[BISHOP]) {
+        bool strong_light = (bs & LIGHT_SQUARES_BB) != 0, weak_light = (bw & LIGHT_SQUARES_BB) != 0;
+        if (strong_light != weak_light) return 32;
+    }
+    return EVAL_SCALE_NORMAL;
+}
+
+/* Driving a bare king to the edge and bringing the kings together. */
+static void score_mop_up(const Position *p, int strong, EvalTrace *tr) {
+    int weak = strong ^ 1;
+    if (non_pawn_material(p, weak) != 0 || p->pc[MAKE_PIECE(weak, PAWN)]) return;
+    if (non_pawn_material(p, strong) < MG_VALUE[ROOK]) return;
+    int wk = king_sq(p, weak), sk = king_sq(p, strong);
+    int file_edge = FILE_OF(wk) < 4 ? 3 - FILE_OF(wk) : FILE_OF(wk) - 4;
+    int rank_edge = RANK_OF(wk) < 4 ? 3 - RANK_OF(wk) : RANK_OF(wk) - 4;
+    int centre_distance = file_edge + rank_edge; /* 0 in the centre, 6 in a corner */
+    add(tr, TERM_MOPUP, strong, 0, centre_distance * 12 + (7 - king_distance(wk, sk)) * 6);
+}
+
 int evaluate_trace(const Position *p, EvalTrace *out) {
     EvalTrace local;
     EvalTrace *tr = out ? out : &local;
@@ -272,6 +316,13 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     score_rooks(p, tr);
     score_outposts(p, tr);
     score_tempo(p, tr);
+
+    /* Whoever the evaluation currently favours gets the endgame knowledge. */
+    int provisional = 0;
+    for (int term = 0; term < TERM_COUNT; term++) provisional += tr->eg[WHITE][term] - tr->eg[BLACK][term];
+    int strong = provisional >= 0 ? WHITE : BLACK;
+    score_mop_up(p, strong, tr);
+    tr->scale = endgame_scale(p, strong);
 
     for (int term = 0; term < TERM_COUNT; term++) {
         tr->mg_total += tr->mg[WHITE][term] - tr->mg[BLACK][term];
