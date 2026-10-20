@@ -63,11 +63,11 @@ attacks the king zone contributes (zone squares attacked) x (2, 2, 3, 5).
 With at least two attackers the penalty is `units^2 / 64` (units capped at
 80), divided by four if the attacker has no queen.
 
-These weights were chosen by match. The first version (shield at 100%, divisor
-32) scored 43.8% over 96 depth-5 games against the same engine with king
-safety switched off, so it was costing strength. Of seven variants, halving
-both weights did best (64.6%, +104 Elo, interval [+45, +170]); the shield at
-full weight alone scored 42.7%.
+The weights are modest on purpose. Early experiments suggested the pawn shield
+was costing strength, so it was halved (`KS_SHIELD_PERCENT 50`, `KS_DANGER_DIV 64`);
+a later re-measurement on a corrected match harness (see "Measuring a change")
+showed the original and halved weights are indistinguishable within noise
+(+33 and +38 Elo over 384 games, each about +/-30), so the halved ones stayed.
 
 ### Endgame scale
 
@@ -81,21 +81,80 @@ full weight alone scored 42.7%.
 
 ## Cost
 
-The full evaluation is roughly three times slower per node than the day-1
-version, mainly because of mobility. `knight bench 6` ran at about 6.3 million
-nodes per second before this work and about 2.2 million after. The strength
-gain more than pays for it in matches (see below), but it makes search speedups
-more valuable on day 3.
+The full evaluation is slower per node than the day-1 version, mainly because
+of mobility. `knight bench 6` on this machine:
+
+| evaluation | nodes per second |
+| --- | --- |
+| day-1 (material + piece squares) | about 7.1 million |
+| full, first version | about 2.2 million |
+| full, with hardware popcount (`-mpopcnt` on x86-64) | about 3.1 million |
+| full, plus lazy evaluation in quiescence | about 5.0 million |
+
+Two changes recovered most of the speed. Without `-mpopcnt` every population
+count is a library call. And in quiescence search, `evaluate_lazy` first
+computes a cheap material-and-squares estimate and returns it when it is more
+than 300 centipawns outside the alpha-beta window, since the exact score cannot
+change the outcome. It is skipped in sparse endgames (phase below 6) and
+whenever terms are switched off for an experiment.
 
 ## Measuring a change
 
 ```
-knight match --games 48 --depth 5                 # full vs classic, fixed depth
-knight match --games 48 --nodes 200000            # fixed nodes, penalises slow evals
-knight match --a full --b full --games 48 ...     # sanity check: should be about 50%
+knight match --games 96 --nodes 100000 --seed 1   # full vs day-1, equal nodes
+knight match --games 96 --movetime 50 --seed 1    # equal time per move
+knight match --games 96 --depth 5 --seed 1        # fixed depth
+knight match --b full --b-off mobility ...        # does a term earn its keep?
 knight epd tests/epd/tactics.epd --depth 6        # tactics smoke test
 ```
 
-Games start from 24 opening lines and are played twice with colours swapped.
-A game ends on mate, a rule draw, 200 plies, or when one side has been
-900 centipawns ahead for six plies in a row.
+Games start from 24 opening lines followed by two seeded random moves, and
+each pair of games swaps colours on the same position. Different `--seed`
+values give different games, so run several seeds and add up the results.
+A game ends on mate, a rule draw, 200 plies, or when one side has been 900
+centipawns ahead for six plies in a row. The transposition table is cleared
+before every search.
+
+### Results
+
+Full evaluation against the day-1 evaluation, same search, 768 games each
+(8 seeds of 96). Interval is 95%.
+
+| limit per move | full wins / draws / losses | score | Elo |
+| --- | --- | --- | --- |
+| 100 000 nodes | 544 / 89 / 135 | 76.6% | +206 [+181, +234] |
+| 50 ms | 439 / 119 / 210 | 64.9% | +107 [+84, +131] |
+
+Equal nodes ignores the cost of the evaluation; equal time includes it, so the
+50 ms row is the fair one for strength.
+
+Each term against the same engine with that term switched off, 100 000 nodes,
+384 games each (about +/-30 Elo):
+
+| term switched off | Elo of full over it |
+| --- | --- |
+| piece squares | +69 |
+| mobility | +53 |
+| rooks | +39 |
+| king safety | +38 |
+| bishop pair | +37 |
+| pawn structure | +26 |
+| tempo | +21 |
+| outposts | +17 |
+| passed pawns | +12 |
+| endgame scale | +3 |
+| mop-up | 0 |
+
+Mop-up and endgame scaling hardly ever matter in these games because few reach
+a bare-king ending; they are covered by unit tests instead.
+
+### A harness bug worth remembering
+
+The first matches shared one transposition table between the two players, so
+scores computed by one evaluation were read back by the other. That made the
+full evaluation look weaker than the day-1 one (40.6% at equal time, 44.7% at
+equal nodes over 768 games) and made almost every term look harmful. Clearing
+the table before every search fixed it and reversed the result. Two further
+lessons: with a deterministic search and 24 fixed openings, games 49 to 96 of
+a run are exact repeats, hence the random plies and seeds; and fixed-depth
+matches flatter an evaluation that makes the search visit more nodes per depth.
