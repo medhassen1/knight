@@ -19,4 +19,8 @@ $BIN frobnicate >/dev/null 2>&1; [ $? -eq 2 ] || fail "unknown command exits 2"
 a=$($BIN bench 4 | grep '^nodes:')
 b=$($BIN bench 4 | grep '^nodes:')
 [ "$a" = "$b" ] || fail "bench node counts are not deterministic"
+$BIN epd tests/epd/tactics.epd --depth 6 | grep -q '^solved 9 of 9' || fail "epd suite solves every position"
+$BIN epd /no/such/file.epd >/dev/null 2>&1; [ $? -eq 2 ] || fail "epd on a missing file exits 2"
+$BIN match --games 2 --depth 2 | grep -q '^full ' || fail "match prints a result row"
+$BIN match --games 0 >/dev/null 2>&1; [ $? -eq 2 ] || fail "match rejects zero games"
 echo "cli test ok"
