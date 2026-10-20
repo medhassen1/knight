@@ -107,6 +107,18 @@ static Bitboard pawn_attacks_of(Bitboard pawns, int colour) {
     return ((pawns & ~FILE_A_BB) >> 9) | ((pawns & ~FILE_H_BB) >> 7);
 }
 
+/* Mobility strength in percent; overridable at build time for experiments. */
+#ifndef MOBILITY_PERCENT
+#define MOBILITY_PERCENT 100
+#endif
+/* MOB_USE_BASE=0 drops the per-piece baseline; MOB_MASK selects piece types (bit = type). */
+#ifndef MOB_USE_BASE
+#define MOB_USE_BASE 1
+#endif
+#ifndef MOB_MASK
+#define MOB_MASK 0x1E
+#endif
+
 /* Bonus per reachable square beyond a typical baseline, by piece type. */
 static const int MOB_MG[6] = {0, 4, 4, 2, 1, 0};
 static const int MOB_EG[6] = {0, 4, 5, 4, 2, 0};
@@ -143,8 +155,10 @@ static void score_pieces(const Position *p, EvalContext *cx, EvalTrace *tr) {
                 else att = queen_attacks(sq, p->all);
                 cx->attacks[c][t] |= att;
                 cx->all_attacks[c] |= att;
-                int moves = popcount(att & area);
-                add(tr, TERM_MOBILITY, c, (moves - MOB_BASE[t]) * MOB_MG[t], (moves - MOB_BASE[t]) * MOB_EG[t]);
+                int moves = popcount(att & area) - (MOB_USE_BASE ? MOB_BASE[t] : 0);
+                if ((MOB_MASK >> t) & 1)
+                    add(tr, TERM_MOBILITY, c, moves * MOB_MG[t] * MOBILITY_PERCENT / 100,
+                        moves * MOB_EG[t] * MOBILITY_PERCENT / 100);
                 int in_zone = popcount(att & cx->king_zone[enemy]);
                 if (in_zone) {
                     cx->attackers[c]++;
