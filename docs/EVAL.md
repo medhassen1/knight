@@ -55,12 +55,19 @@ bitboards of both sides, so there are no false hits.
 
 For a king on its first or second rank, each of the three files around it is
 scored: a pawn on the second rank +12, on the third +6, missing -14; a file
-with no pawns at all -12, one without a friendly pawn -5.
+with no pawns at all -12, one without a friendly pawn -5. The sum is then
+scaled to 50% (`KS_SHIELD_PERCENT`).
 
 Attackers add up "units": every enemy knight, bishop, rook or queen that
 attacks the king zone contributes (zone squares attacked) x (2, 2, 3, 5).
-With at least two attackers the penalty is `units^2 / 32` (units capped at
+With at least two attackers the penalty is `units^2 / 64` (units capped at
 80), divided by four if the attacker has no queen.
+
+These weights were chosen by match. The first version (shield at 100%, divisor
+32) scored 43.8% over 96 depth-5 games against the same engine with king
+safety switched off, so it was costing strength. Of seven variants, halving
+both weights did best (64.6%, +104 Elo, interval [+45, +170]); the shield at
+full weight alone scored 42.7%.
 
 ### Endgame scale
 
