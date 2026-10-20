@@ -41,6 +41,8 @@ static const int values[6] = {VALUE_PAWN, VALUE_KNIGHT, VALUE_BISHOP, VALUE_ROOK
 
 int piece_value(int type) { return values[type]; }
 
+const int8_t *classic_pst(int index) { return pst[index]; }
+
 int evaluate_classic(const Position *p) {
     int score[2] = {0, 0};
     int non_pawn = 0;
