@@ -1,6 +1,11 @@
 CC      ?= gcc
 WARN    := -Wall -Wextra -Wpedantic -Wshadow
-CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -O2 $(WARN) -Isrc
+# Without hardware popcount every population count is a library call.
+ARCH    := $(shell uname -m)
+ifeq ($(ARCH),x86_64)
+POPCNT  := -mpopcnt
+endif
+CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -O2 $(POPCNT) $(WARN) -Isrc
 LIBSRC  := $(filter-out src/main.c,$(wildcard src/*.c))
 LIBOBJ  := $(LIBSRC:src/%.c=build/%.o)
 LDLIBS  := -lm
@@ -27,7 +32,7 @@ test: knight tests/run_tests
 
 debug:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc" test
+	$(MAKE) CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g $(POPCNT) -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc" test
 
 bench: knight
 	./knight bench
