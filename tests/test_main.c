@@ -65,6 +65,10 @@ int main(void) {
     RUN(test_eval_modes);
     RUN(test_pawn_cache_is_transparent);
 
+    RUN(test_openings_are_legal_lines);
+    RUN(test_match_positions_vary_with_seed_but_pair_up);
+    RUN(test_match_statistics);
+    RUN(test_match_game_plays_to_a_result);
     RUN(test_epd_parses_operations);
     RUN(test_epd_ignores_comments_and_rejects_garbage);
     RUN(test_epd_san_comparison_ignores_marks);

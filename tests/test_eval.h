@@ -2,6 +2,8 @@
 #define KNIGHT_TEST_EVAL_H
 
 #include "eval.h"
+#include "match.h"
+#include "openings.h"
 #include "harness.h"
 #include "pawns.h"
 #include "position.h"
@@ -327,6 +329,67 @@ static void test_eval_symmetry_over_random_games(void) {
             }
         }
     }
+}
+
+static void test_openings_are_legal_lines(void) {
+    CHECK(opening_count() >= 20);
+    for (int i = 0; i < opening_count(); i++) {
+        Position p;
+        CHECK(opening_position(&p, i));
+        CHECK(p.ply >= 4 && p.ply <= 6);
+        CHECK(opening_line(i) != NULL);
+    }
+    Position p;
+    CHECK(!opening_position(&p, -1) && !opening_position(&p, opening_count()));
+    CHECK(opening_line(opening_count()) == NULL);
+}
+
+static void test_match_positions_vary_with_seed_but_pair_up(void) {
+    MatchConfig cfg = match_default_config();
+    Position a, b, c, d;
+    CHECK(match_start_position(&cfg, 0, &a) && match_start_position(&cfg, 1, &b));
+    CHECK(a.hash == b.hash); /* the colour-swapped partner game starts identically */
+    cfg.seed = 2;
+    CHECK(match_start_position(&cfg, 0, &c));
+    CHECK(a.hash != c.hash);
+    /* Same opening line comes round again after all lines are used, with new random moves. */
+    cfg.seed = 1;
+    CHECK(match_start_position(&cfg, 2 * opening_count(), &d));
+    CHECK(d.hash != a.hash);
+    cfg.random_plies = 0;
+    Position plain;
+    CHECK(match_start_position(&cfg, 0, &plain));
+    CHECK(plain.ply == 4);
+}
+
+static void test_match_statistics(void) {
+    MatchResult r = {30, 20, 10, 0, 0, 0, 0, 0};
+    match_summarize(&r);
+    CHECK(r.games == 60);
+    CHECK(r.score > 0.66 && r.score < 0.67);
+    CHECK(r.elo > 100 && r.elo < 130);
+    CHECK(r.elo_low < r.elo && r.elo < r.elo_high);
+    MatchResult even = {10, 10, 10, 0, 0, 0, 0, 0};
+    match_summarize(&even);
+    CHECK(even.score == 0.5 && even.elo > -1.0 && even.elo < 1.0);
+    MatchResult none = {0, 0, 0, 0, 0, 0, 0, 0};
+    match_summarize(&none);
+    CHECK(none.games == 0 && none.elo == 0.0);
+    CHECK(elo_from_score(1.0) == 800.0 && elo_from_score(0.0) == -800.0);
+    CHECK(elo_from_score(0.75) > 190 && elo_from_score(0.75) < 195);
+}
+
+static void test_match_game_plays_to_a_result(void) {
+    MatchConfig cfg = match_default_config();
+    cfg.depth = 2;
+    cfg.max_plies = 40;
+    Position start;
+    CHECK(match_start_position(&cfg, 0, &start));
+    char reason[32];
+    GameOutcome o = play_match_game(&start, true, &cfg, reason, sizeof reason, NULL);
+    CHECK(o == GAME_A_WINS || o == GAME_DRAW || o == GAME_B_WINS);
+    CHECK(reason[0] != 0);
+    CHECK(eval_get_mode() == EVAL_FULL && eval_get_disabled_terms() == 0); /* state is restored */
 }
 
 #endif
