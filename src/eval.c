@@ -188,6 +188,13 @@ static void score_rooks(const Position *p, EvalTrace *tr) {
     }
 }
 
+#ifndef OUTPOST_SUPPORTED_MG
+#define OUTPOST_SUPPORTED_MG 11
+#define OUTPOST_SUPPORTED_EG 6
+#define OUTPOST_MG 5
+#define OUTPOST_EG 3
+#endif
+
 static void score_outposts(const Position *p, EvalTrace *tr) {
     for (int c = 0; c < 2; c++) {
         int enemy = c ^ 1;
@@ -200,7 +207,7 @@ static void score_outposts(const Position *p, EvalTrace *tr) {
                 if (rr < 3 || rr > 5) continue;
                 if (attack_span_bb[c][sq] & theirs) continue; /* a pawn could chase it away */
                 bool supported = (pawn_att[enemy][sq] & ours) != 0;
-                int mg = supported ? 22 : 10, eg = supported ? 12 : 6;
+                int mg = supported ? OUTPOST_SUPPORTED_MG : OUTPOST_MG, eg = supported ? OUTPOST_SUPPORTED_EG : OUTPOST_EG;
                 if (t == BISHOP) mg /= 2, eg /= 2;
                 add(tr, TERM_OUTPOSTS, c, mg, eg);
             }
@@ -276,7 +283,15 @@ static void score_king_attacks(const Position *p, const EvalContext *cx, EvalTra
     }
 }
 
-static void score_tempo(const Position *p, EvalTrace *tr) { add(tr, TERM_TEMPO, p->side, 12, 4); }
+/* Bonus for having the move; overridable at build time for experiments. */
+#ifndef TEMPO_MG
+#define TEMPO_MG 3
+#endif
+#ifndef TEMPO_EG
+#define TEMPO_EG 1
+#endif
+
+static void score_tempo(const Position *p, EvalTrace *tr) { add(tr, TERM_TEMPO, p->side, TEMPO_MG, TEMPO_EG); }
 
 static const PawnEntry *score_pawns(const Position *p, EvalTrace *tr) {
     const PawnEntry *e = pawn_probe(p);

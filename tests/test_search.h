@@ -75,7 +75,7 @@ static void test_eval_basics(void) {
     Position p;
     pos_startpos(&p);
     /* Perfectly balanced apart from the tempo bonus for the side to move. */
-    CHECK(evaluate(&p) > 0 && evaluate(&p) <= 20);
+    CHECK(evaluate(&p) > 0 && evaluate(&p) <= 10);
     /* Up a queen is clearly better, from either side's point of view. */
     pos_set_fen(&p, "4k3/8/8/8/8/8/8/3QK3 w - - 0 1");
     CHECK(evaluate(&p) > 800);

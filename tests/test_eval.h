@@ -170,6 +170,7 @@ static void test_eval_tempo_belongs_to_the_mover(void) {
     trace_fen(STARTPOS_FEN, &w);
     trace_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1", &b);
     CHECK(w.score > 0 && w.score == b.score);
+    CHECK(w.score <= 10); /* a small bonus: large ones measurably cost strength */
     CHECK(w.white_score == -b.white_score);
 }
 
