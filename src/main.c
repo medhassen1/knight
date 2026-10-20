@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bench.h"
+#include "epd.h"
 #include "eval.h"
 #include "match.h"
 #include "perft.h"
@@ -23,6 +24,7 @@ static void usage(void) {
            "  knight match [options]      play one evaluation against another\n"
            "      --games N  --depth D  --nodes N  --movetime MS  --plies N\n"
            "      --a full|classic  --b full|classic  --moves\n"
+           "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
 }
 
@@ -74,6 +76,31 @@ static int cmd_match(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_epd(int argc, char **argv) {
+    if (argc < 3) {
+        fprintf(stderr, "error: epd needs a file\n");
+        return 2;
+    }
+    Limits lim;
+    memset(&lim, 0, sizeof lim);
+    lim.depth = 6;
+    for (int i = 3; i + 1 < argc; i += 2) {
+        if (strcmp(argv[i], "--depth") == 0) {
+            lim.depth = atoi(argv[i + 1]);
+        } else if (strcmp(argv[i], "--movetime") == 0) {
+            lim.movetime = atol(argv[i + 1]);
+            lim.depth = 0;
+        } else {
+            fprintf(stderr, "error: unknown option %s\n", argv[i]);
+            return 2;
+        }
+    }
+    if (tt_entries() == 0) tt_resize(16);
+    EpdSummary sum = epd_run_file(argv[2], &lim, stdout);
+    if (sum.failed_to_parse) return 2;
+    return sum.solved == sum.total ? 0 : 1;
+}
+
 static bool load_fen(Position *p, int argc, char **argv, int first) {
     if (first >= argc) {
         pos_startpos(p);
@@ -120,6 +147,10 @@ int main(int argc, char **argv) {
         run_bench(argc > 2 ? atoi(argv[2]) : 6);
     } else if (strcmp(cmd, "selfplay") == 0) {
         run_selfplay(argc > 2 ? atol(argv[2]) : 100, argc > 3 ? atoi(argv[3]) : 120);
+    } else if (strcmp(cmd, "epd") == 0) {
+        int rc = cmd_epd(argc, argv);
+        tt_free();
+        return rc;
     } else if (strcmp(cmd, "match") == 0) {
         int rc = cmd_match(argc, argv);
         tt_free();
