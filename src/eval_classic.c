@@ -1,4 +1,5 @@
 #include "eval.h"
+#include "eval_classic.h"
 
 /* Piece-square tables after Tomasz Michniewski's "simplified evaluation
  * function". Each table is written from White's point of view with rank 8 on
@@ -40,7 +41,7 @@ static const int values[6] = {VALUE_PAWN, VALUE_KNIGHT, VALUE_BISHOP, VALUE_ROOK
 
 int piece_value(int type) { return values[type]; }
 
-int evaluate(const Position *p) {
+int evaluate_classic(const Position *p) {
     int score[2] = {0, 0};
     int non_pawn = 0;
     for (int c = 0; c < 2; c++)
