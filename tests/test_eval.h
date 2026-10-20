@@ -216,6 +216,67 @@ static void test_eval_stays_inside_mate_bounds(void) {
     CHECK(true);
 }
 
+static void test_lazy_eval_agrees_with_full_eval(void) {
+    static Position p;
+    int shortcuts = 0, checked = 0;
+    for (int game = 0; game < 40; game++) {
+        pos_startpos(&p);
+        for (int ply = 0; ply < 200; ply++) {
+            Move list[MAX_MOVES];
+            int n = gen_legal(&p, list);
+            if (n == 0 || is_draw(&p)) break;
+            if (!make_move(&p, list[rnd() % (uint64_t)n])) break;
+            int full = evaluate(&p);
+            /* A window covering every score always gives the exact value. */
+            CHECK(evaluate_lazy(&p, -INF_SCORE, INF_SCORE) == full);
+            for (int w = -600; w <= 600; w += 300) {
+                int lazy = evaluate_lazy(&p, w - 25, w + 25);
+                checked++;
+                if (lazy == full) continue;
+                shortcuts++;
+                /* The estimate may only replace the exact score when both are on the same side of the window. */
+                bool above = lazy >= w + 25 + LAZY_EVAL_MARGIN && full >= w + 25;
+                bool below = lazy <= w - 25 - LAZY_EVAL_MARGIN && full <= w - 25;
+                if (!above && !below) {
+                    printf("lazy %d full %d window %d\n", lazy, full, w);
+                    CHECK(false);
+                    return;
+                }
+            }
+        }
+    }
+    CHECK(shortcuts > 0 && shortcuts < checked);
+}
+
+static void test_lazy_eval_respects_modes(void) {
+    Position p;
+    CHECK(pos_set_fen(&p, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"));
+    eval_set_mode(EVAL_CLASSIC);
+    CHECK(evaluate_lazy(&p, -50, 50) == evaluate(&p));
+    eval_set_mode(EVAL_FULL);
+    eval_set_disabled_terms(1u << TERM_MOBILITY);
+    CHECK(evaluate_lazy(&p, -5000, 5000) == evaluate(&p));
+    eval_set_disabled_terms(0);
+}
+
+static void test_disabled_terms_are_zeroed_in_the_trace(void) {
+    Position p;
+    EvalTrace tr;
+    CHECK(pos_set_fen(&p, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"));
+    evaluate_trace(&p, &tr);
+    CHECK(term_mg(&tr, TERM_MOBILITY) != 0);
+    int before = tr.mg_total;
+    eval_set_disabled_terms(1u << TERM_MOBILITY);
+    evaluate_trace(&p, &tr);
+    CHECK(term_mg(&tr, TERM_MOBILITY) == 0 && term_eg(&tr, TERM_MOBILITY) == 0);
+    CHECK(tr.mg_total != before);
+    CHECK(eval_term_from_name("mobility") == TERM_MOBILITY);
+    CHECK(eval_term_from_name("scale") == TERM_COUNT);
+    CHECK(eval_term_from_name("nonsense") == -1);
+    eval_set_disabled_terms(0);
+    CHECK(eval_get_disabled_terms() == 0);
+}
+
 static void test_eval_modes(void) {
     Position p;
     CHECK(pos_set_fen(&p, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"));

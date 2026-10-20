@@ -60,6 +60,8 @@ int main(void) {
     RUN(test_eval_tempo_belongs_to_the_mover);
     RUN(test_eval_mobility);
     RUN(test_eval_blockaded_passer_is_worth_less);
+    RUN(test_lazy_eval_respects_modes);
+    RUN(test_disabled_terms_are_zeroed_in_the_trace);
     RUN(test_eval_modes);
     RUN(test_pawn_cache_is_transparent);
 
@@ -72,6 +74,7 @@ int main(void) {
     RUN(test_search_returns_legal_moves_from_random_positions);
     RUN(test_eval_symmetry_over_random_games);
     RUN(test_eval_stays_inside_mate_bounds);
+    RUN(test_lazy_eval_agrees_with_full_eval);
 
     printf("\n%d checks, %d failures\n", t_checks, t_fails);
     return t_fails ? 1 : 0;
