@@ -69,6 +69,74 @@ static int game_phase(const Position *p) {
     return phase > EVAL_PHASE_MAX ? EVAL_PHASE_MAX : phase;
 }
 
+/* Per-evaluation scratch shared between terms. */
+typedef struct {
+    Bitboard pawn_attacks[2];
+    Bitboard attacks[2][6];  /* union of squares attacked by each piece type */
+    Bitboard all_attacks[2];
+    Bitboard king_zone[2];   /* squares around a king that attackers target */
+    int attackers[2];        /* pieces of colour c attacking the enemy king zone */
+    int attack_units[2];
+} EvalContext;
+
+#define FILE_A_BB 0x0101010101010101ULL
+#define FILE_H_BB 0x8080808080808080ULL
+
+static Bitboard pawn_attacks_of(Bitboard pawns, int colour) {
+    if (colour == WHITE) return ((pawns & ~FILE_A_BB) << 7) | ((pawns & ~FILE_H_BB) << 9);
+    return ((pawns & ~FILE_A_BB) >> 9) | ((pawns & ~FILE_H_BB) >> 7);
+}
+
+/* Bonus per reachable square beyond a typical baseline, by piece type. */
+static const int MOB_MG[6] = {0, 4, 4, 2, 1, 0};
+static const int MOB_EG[6] = {0, 4, 5, 4, 2, 0};
+static const int MOB_BASE[6] = {0, 4, 6, 6, 12, 0};
+/* How much each piece type adds to the king-attack tally per attacked zone square. */
+static const int ATTACK_WEIGHT[6] = {0, 2, 2, 3, 5, 0};
+
+static void prepare_context(const Position *p, EvalContext *cx) {
+    memset(cx, 0, sizeof *cx);
+    for (int c = 0; c < 2; c++) {
+        cx->pawn_attacks[c] = pawn_attacks_of(p->pc[MAKE_PIECE(c, PAWN)], c);
+        int ksq = king_sq(p, c);
+        Bitboard zone = king_att[ksq] | BB(ksq);
+        zone |= c == WHITE ? zone << 8 : zone >> 8;
+        cx->king_zone[c] = zone;
+    }
+}
+
+static void score_pieces(const Position *p, EvalContext *cx, EvalTrace *tr) {
+    for (int c = 0; c < 2; c++) {
+        int enemy = c ^ 1;
+        Bitboard own_blockers = p->pc[MAKE_PIECE(c, PAWN)] | p->pc[MAKE_PIECE(c, KING)];
+        Bitboard area = ~(own_blockers | cx->pawn_attacks[enemy]);
+        cx->all_attacks[c] |= cx->pawn_attacks[c];
+        cx->attacks[c][PAWN] = cx->pawn_attacks[c];
+        for (int t = KNIGHT; t <= QUEEN; t++) {
+            Bitboard b = p->pc[MAKE_PIECE(c, t)];
+            while (b) {
+                int sq = pop_lsb(&b);
+                Bitboard att;
+                if (t == KNIGHT) att = knight_att[sq];
+                else if (t == BISHOP) att = bishop_attacks(sq, p->all);
+                else if (t == ROOK) att = rook_attacks(sq, p->all);
+                else att = queen_attacks(sq, p->all);
+                cx->attacks[c][t] |= att;
+                cx->all_attacks[c] |= att;
+                int moves = popcount(att & area);
+                add(tr, TERM_MOBILITY, c, (moves - MOB_BASE[t]) * MOB_MG[t], (moves - MOB_BASE[t]) * MOB_EG[t]);
+                int in_zone = popcount(att & cx->king_zone[enemy]);
+                if (in_zone) {
+                    cx->attackers[c]++;
+                    cx->attack_units[c] += in_zone * ATTACK_WEIGHT[t];
+                }
+            }
+        }
+        cx->attacks[c][KING] = king_att[king_sq(p, c)];
+        cx->all_attacks[c] |= cx->attacks[c][KING];
+    }
+}
+
 int evaluate_trace(const Position *p, EvalTrace *out) {
     EvalTrace local;
     EvalTrace *tr = out ? out : &local;
@@ -76,7 +144,10 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
     tr->scale = EVAL_SCALE_NORMAL;
     tr->phase = game_phase(p);
 
+    EvalContext cx;
+    prepare_context(p, &cx);
     score_material_and_squares(p, tr);
+    score_pieces(p, &cx, tr);
 
     for (int term = 0; term < TERM_COUNT; term++) {
         tr->mg_total += tr->mg[WHITE][term] - tr->mg[BLACK][term];
