@@ -75,6 +75,10 @@ GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchC
         bool a_to_move = (pos.side == WHITE) == a_is_white;
         eval_set_mode(a_to_move ? cfg->a : cfg->b);
         eval_set_disabled_terms(a_to_move ? cfg->a_off : cfg->b_off);
+        /* The two players use different evaluations, so scores one stored must
+         * not be read back by the other. */
+        tt_clear();
+        search_reset();
         Limits lim;
         memset(&lim, 0, sizeof lim);
         lim.depth = cfg->depth;
