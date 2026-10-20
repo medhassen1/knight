@@ -1,6 +1,6 @@
 # Knight
 
-A UCI chess engine written in C11 with nothing but libc. Knight is small
+A UCI chess engine written in C11 with nothing but the standard C library and libm. Knight is small
 enough to read in an afternoon and strong enough to be a fun opponent: it
 searches millions of positions per second and plays sensible, if not yet
 brilliant, chess.
@@ -23,7 +23,9 @@ $ ./knight selfplay 50 20
 - Tapered evaluation: mobility, pawn structure (with a pawn hash table),
   passed pawns, king safety, bishop pair, rook files, outposts, endgame
   scaling and mop-up, with a term-by-term breakdown (`docs/EVAL.md`)
-- A match runner to compare evaluations and an EPD tactics runner
+- A match runner to compare evaluations and an EPD tactics runner. The full
+  evaluation beats the day-1 one by about 107 Elo at equal time per move
+  (768 games; details and per-term numbers in `docs/EVAL.md`)
 - Draw rules: fifty moves, repetition, insufficient material
 - UCI protocol including `go depth|movetime|wtime|btime|nodes|infinite`,
   `stop` during a search, and the `Hash` option

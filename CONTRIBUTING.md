@@ -14,7 +14,7 @@
 
 ## Code conventions
 
-- C11, warning-free under `-Wall -Wextra -Wpedantic -Wshadow`, libc only.
+- C11, warning-free under `-Wall -Wextra -Wpedantic -Wshadow`, standard C library and libm only.
 - No global mutable state outside the transposition table, Zobrist keys and
   search state.
 - Squares are `0..63` with `a1 = 0` and `h8 = 63`. Moves pack from, to and a
