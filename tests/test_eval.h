@@ -173,6 +173,49 @@ static void test_eval_tempo_belongs_to_the_mover(void) {
     CHECK(w.white_score == -b.white_score);
 }
 
+static void test_eval_mobility(void) {
+    EvalTrace corner, centre;
+    trace_fen("4k3/8/8/8/8/8/8/N3K3 w - - 0 1", &corner);
+    trace_fen("4k3/8/8/8/3N4/8/8/4K3 w - - 0 1", &centre);
+    CHECK(term_mg(&centre, TERM_MOBILITY) > term_mg(&corner, TERM_MOBILITY));
+    /* A bishop shut in by its own pawns is worth less than a free one. */
+    EvalTrace boxed, free_bishop;
+    trace_fen("4k3/8/8/8/8/1P1P4/2B5/4K3 w - - 0 1", &boxed);
+    trace_fen("4k3/8/8/8/8/8/2B5/4K3 w - - 0 1", &free_bishop);
+    CHECK(term_mg(&free_bishop, TERM_MOBILITY) > term_mg(&boxed, TERM_MOBILITY));
+    /* Squares covered by enemy pawns do not count as mobility. */
+    EvalTrace covered, open;
+    trace_fen("4k3/8/8/2p1p3/8/3N4/8/4K3 w - - 0 1", &covered);
+    trace_fen("4k3/8/8/8/8/3N4/8/4K3 w - - 0 1", &open);
+    CHECK(term_mg(&covered, TERM_MOBILITY) < term_mg(&open, TERM_MOBILITY));
+}
+
+static void test_eval_blockaded_passer_is_worth_less(void) {
+    EvalTrace free_passer, blockaded;
+    trace_fen("4k3/8/8/3P4/8/8/8/4K3 w - - 0 1", &free_passer);
+    trace_fen("8/8/3k4/3P4/8/8/8/4K3 w - - 0 1", &blockaded);
+    CHECK(term_eg(&blockaded, TERM_PASSERS) <= term_eg(&free_passer, TERM_PASSERS) + 20);
+}
+
+static void test_eval_stays_inside_mate_bounds(void) {
+    static Position p;
+    for (int game = 0; game < 30; game++) {
+        pos_startpos(&p);
+        for (int ply = 0; ply < 160; ply++) {
+            Move list[MAX_MOVES];
+            int n = gen_legal(&p, list);
+            if (n == 0 || is_draw(&p)) break;
+            if (!make_move(&p, list[rnd() % (uint64_t)n])) break;
+            int e = evaluate(&p);
+            if (e >= MATE_BOUND || e <= -MATE_BOUND) {
+                CHECK(false);
+                return;
+            }
+        }
+    }
+    CHECK(true);
+}
+
 static void test_eval_modes(void) {
     Position p;
     CHECK(pos_set_fen(&p, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"));

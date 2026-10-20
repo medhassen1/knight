@@ -58,6 +58,8 @@ int main(void) {
     RUN(test_eval_endgame_scaling);
     RUN(test_eval_mop_up);
     RUN(test_eval_tempo_belongs_to_the_mover);
+    RUN(test_eval_mobility);
+    RUN(test_eval_blockaded_passer_is_worth_less);
     RUN(test_eval_modes);
     RUN(test_pawn_cache_is_transparent);
 
@@ -69,6 +71,7 @@ int main(void) {
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
     RUN(test_eval_symmetry_over_random_games);
+    RUN(test_eval_stays_inside_mate_bounds);
 
     printf("\n%d checks, %d failures\n", t_checks, t_fails);
     return t_fails ? 1 : 0;
