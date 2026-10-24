@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "eval.h"
@@ -24,6 +25,39 @@ typedef struct {
 
 static SearchState S;
 static volatile bool stop_requested;
+static unsigned features = SF_DEFAULT;
+
+static const char *feature_names[SF_COUNT] = {"pvs", "nmp", "lmr", "asp", "hist", "see", "fut", "rfp", "razor", "delta", "iir"};
+
+void search_set_features(unsigned enabled) { features = enabled & SF_ALL; }
+unsigned search_features(void) { return features; }
+
+const char *search_feature_name(int index) { return index >= 0 && index < SF_COUNT ? feature_names[index] : "?"; }
+
+bool search_parse_features(const char *list, unsigned *mask) {
+    unsigned result = (list[0] == '-') ? SF_ALL : 0;
+    char buf[128];
+    if (strlen(list) >= sizeof buf) return false;
+    strcpy(buf, list);
+    for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+        bool remove = tok[0] == '-';
+        const char *name = remove ? tok + 1 : tok;
+        unsigned bits = 0;
+        if (strcmp(name, "all") == 0) bits = SF_ALL;
+        else if (strcmp(name, "none") == 0) bits = 0;
+        else {
+            int i;
+            for (i = 0; i < SF_COUNT; i++)
+                if (strcmp(name, feature_names[i]) == 0) break;
+            if (i == SF_COUNT) return false;
+            bits = 1u << i;
+        }
+        if (remove) result &= ~bits;
+        else result |= bits;
+    }
+    *mask = result;
+    return true;
+}
 
 void search_stop(void) { stop_requested = true; }
 
