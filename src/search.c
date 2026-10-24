@@ -6,6 +6,7 @@
 #include "movegen.h"
 #include "notation.h"
 #include "search.h"
+#include "see.h"
 #include "tt.h"
 #include "util.h"
 
@@ -100,19 +101,47 @@ static inline bool is_capture(const Position *p, Move m) {
            (PIECE_TYPE(p->mailbox[from]) == PAWN && to == p->ep && FILE_OF(from) != FILE_OF(to));
 }
 
-/* Move ordering: hash move, captures by MVV-LVA, promotions, killers. */
+/* Move ordering bands, best first: hash move, good captures, queen promotions,
+ * killers, counter move, quiets by history, then captures that lose material. */
+enum {
+    SCORE_TT = 2000000,
+    SCORE_GOOD_CAPTURE = 1000000,
+    SCORE_PROMO = 900000,
+    SCORE_KILLER1 = 800000,
+    SCORE_KILLER2 = 790000,
+    SCORE_COUNTER = 780000,
+    SCORE_BAD_CAPTURE = -100000
+};
+
+#define HISTORY_LIMIT 16384
+
 static int score_move(const Position *p, Move m, Move tt_move, int ply) {
-    if (m == tt_move) return 2000000;
+    if (m == tt_move) return SCORE_TT;
     int from = MOVE_FROM(m), to = MOVE_TO(m);
     int attacker = PIECE_TYPE(p->mailbox[from]);
     if (is_capture(p, m)) {
         int victim = p->mailbox[to] == NO_PIECE ? PAWN : PIECE_TYPE(p->mailbox[to]);
-        return 1000000 + piece_value(victim) * 10 - attacker;
+        int mvv = piece_value(victim) * 10 - attacker;
+        if ((features & SF_SEE) && !see_ge(p, m, 0)) return SCORE_BAD_CAPTURE + mvv;
+        return SCORE_GOOD_CAPTURE + mvv;
     }
-    if (MOVE_PROMO(m) == QUEEN) return 900000;
-    if (m == S.killers[ply][0]) return 800000;
-    if (m == S.killers[ply][1]) return 790000;
+    if (MOVE_PROMO(m) == QUEEN) return SCORE_PROMO;
+    if (m == S.killers[ply][0]) return SCORE_KILLER1;
+    if (m == S.killers[ply][1]) return SCORE_KILLER2;
+    if (features & SF_HIST) {
+        Move prev = ply > 0 ? S.move_at[ply - 1] : MOVE_NONE;
+        if (prev != MOVE_NONE && m == S.counter[MOVE_FROM(prev)][MOVE_TO(prev)]) return SCORE_COUNTER;
+        return S.history[p->side][from][to];
+    }
     return 0;
+}
+
+/* Move a history entry towards +-HISTORY_LIMIT by `bonus`; the pull weakens as
+ * the entry fills so old results fade instead of saturating. */
+static void history_update(int side, Move m, int bonus) {
+    int16_t *h = &S.history[side][MOVE_FROM(m)][MOVE_TO(m)];
+    int mag = bonus < 0 ? -bonus : bonus;
+    *h = (int16_t)(*h + bonus - *h * mag / HISTORY_LIMIT);
 }
 
 static void sort_moves(const Position *p, Move *list, int *scores, int n, Move tt_move, int ply) {
