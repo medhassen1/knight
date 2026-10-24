@@ -84,6 +84,10 @@ int main(void) {
 
     RUN(test_feature_list_parsing);
     RUN(test_feature_selection_round_trips);
+    RUN(test_tt_bucket_replaces_the_shallowest_entry);
+    RUN(test_tt_prefers_to_evict_old_searches);
+    RUN(test_tt_same_key_is_overwritten_in_place);
+    RUN(test_tt_hashfull_counts_recent_entries);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
 
