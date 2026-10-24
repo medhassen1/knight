@@ -7,6 +7,7 @@
 #include "test_eval.h"
 #include "test_epd.h"
 #include "test_see.h"
+#include "test_features.h"
 
 int main(void) {
     engine_init();
@@ -80,6 +81,9 @@ int main(void) {
     RUN(test_see_special_moves);
     RUN(test_see_ge_matches_see);
     RUN(test_see_bounds_over_random_games);
+
+    RUN(test_null_move_round_trip);
+    RUN(test_null_move_blocks_repetition_detection);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
