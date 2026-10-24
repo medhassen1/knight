@@ -344,6 +344,21 @@ static void test_mate_limit_stops_the_search_early(void) {
     CHECK(r.depth <= 3);
 }
 
+static void test_losing_captures_are_not_played(void) {
+    static Position p;
+    for (int f = 0; f < FEATURE_SET_COUNT; f++) {
+        /* The queen could take a pawn, but the pawn on e6 would take the queen. */
+        CHECK(pos_set_fen(&p, "4k3/8/4p3/3p4/8/8/8/3QK3 w - - 0 1"));
+        Move bad = parse_uci_move(&p, "d1d5");
+        SearchResult r = run_depth_with(&p, 5, feature_sets(f));
+        CHECK(r.best != bad);
+        /* Black, with a free rook to take, takes it. */
+        CHECK(pos_set_fen(&p, "4k3/8/8/8/3r4/8/8/3RK3 w - - 0 1"));
+        r = run_depth_with(&p, 5, feature_sets(f));
+        CHECK(r.best == parse_uci_move(&p, "d1d4"));
+    }
+}
+
 static void test_bench_signature_is_stable(void) {
     unsigned saved = search_features();
     search_set_features(SF_DEFAULT);
