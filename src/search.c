@@ -295,6 +295,13 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         if (!make_move(p, m)) continue;
         legal++;
         S.move_at[ply] = m;
+        /* Futility: near the leaves a quiet move that cannot lift a poor position to alpha is skipped,
+         * unless it gives check. The first legal move is always searched so a node never ends empty. */
+        if ((features & SF_FUT) && quiet && can_prune && depth <= 3 && legal > 1 && best > -MATE_BOUND &&
+            static_eval + 100 + 120 * depth <= alpha && !in_check(p)) {
+            unmake_move(p);
+            continue;
+        }
         int score;
         int reduction = 0;
         if ((features & SF_LMR) && depth >= 3 && legal >= (pv_node ? 5 : 4) && quiet && !check && !in_check(p)) {
