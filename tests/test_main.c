@@ -94,6 +94,7 @@ int main(void) {
     RUN(test_node_limit_holds_with_every_technique);
     RUN(test_searchmoves_restricts_the_root);
     RUN(test_mate_limit_stops_the_search_early);
+    RUN(test_losing_captures_are_not_played);
     RUN(test_bench_signature_is_stable);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
