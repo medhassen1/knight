@@ -6,6 +6,7 @@
 #include "notation.h"
 #include "position.h"
 #include "search.h"
+#include "tt.h"
 
 static void test_null_move_round_trip(void) {
     static Position p;
@@ -73,6 +74,58 @@ static void test_feature_selection_round_trips(void) {
     search_set_features(~0u);
     CHECK(search_features() == SF_ALL);
     search_set_features(saved);
+}
+
+static void test_tt_bucket_replaces_the_shallowest_entry(void) {
+    CHECK(tt_resize(1));
+    uint64_t buckets = tt_entries() / TT_BUCKET;
+    uint64_t base = 77;
+    /* Fill one bucket, then add one more key that maps to it. */
+    for (int i = 0; i < TT_BUCKET; i++) tt_store(base + (uint64_t)i * buckets, 5 + i, 10, TT_EXACT, MOVE_NONE);
+    for (int i = 0; i < TT_BUCKET; i++) CHECK(tt_probe(base + (uint64_t)i * buckets) != NULL);
+    uint64_t extra = base + (uint64_t)TT_BUCKET * buckets;
+    tt_store(extra, 9, 33, TT_LOWER, MAKE_MOVE(1, 2, 0));
+    CHECK(tt_probe(extra) != NULL);
+    CHECK(tt_probe(base) == NULL); /* depth 5 was the least valuable */
+    for (int i = 1; i < TT_BUCKET; i++) CHECK(tt_probe(base + (uint64_t)i * buckets) != NULL);
+    tt_resize(16);
+}
+
+static void test_tt_prefers_to_evict_old_searches(void) {
+    CHECK(tt_resize(1));
+    uint64_t buckets = tt_entries() / TT_BUCKET;
+    uint64_t base = 5;
+    tt_store(base, 10, 1, TT_EXACT, MOVE_NONE); /* deeper than the rest, but from an old search */
+    tt_new_search();
+    tt_new_search();
+    for (int i = 1; i < TT_BUCKET; i++) tt_store(base + (uint64_t)i * buckets, 6, 1, TT_EXACT, MOVE_NONE);
+    uint64_t extra = base + (uint64_t)TT_BUCKET * buckets;
+    tt_store(extra, 4, 1, TT_EXACT, MOVE_NONE);
+    CHECK(tt_probe(extra) != NULL);
+    CHECK(tt_probe(base) == NULL); /* two searches old: 10 - 16 < 6, so age outweighs depth */
+    tt_resize(16);
+}
+
+static void test_tt_same_key_is_overwritten_in_place(void) {
+    CHECK(tt_resize(1));
+    tt_store(999, 3, 5, TT_UPPER, MAKE_MOVE(8, 16, 0));
+    tt_store(999, 2, 7, TT_EXACT, MOVE_NONE);
+    const TTEntry *e = tt_probe(999);
+    CHECK(e && e->score == 7 && e->depth == 2 && e->flag == TT_EXACT && e->move == MAKE_MOVE(8, 16, 0));
+    tt_resize(16);
+}
+
+static void test_tt_hashfull_counts_recent_entries(void) {
+    CHECK(tt_resize(1));
+    CHECK(tt_hashfull() == 0);
+    uint64_t buckets = tt_entries() / TT_BUCKET;
+    /* Fill the 250 buckets that cover the first 1000 entries. */
+    for (uint64_t b = 0; b < 250; b++)
+        for (uint64_t i = 0; i < TT_BUCKET; i++) tt_store(b + i * buckets, 1, 0, TT_EXACT, MOVE_NONE);
+    CHECK(tt_hashfull() == 1000);
+    tt_new_search();
+    CHECK(tt_hashfull() == 0); /* nothing written during the new search yet */
+    tt_resize(16);
 }
 
 #endif
