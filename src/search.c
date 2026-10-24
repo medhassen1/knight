@@ -254,6 +254,7 @@ static void print_info(int depth, int score, long elapsed) {
 SearchResult search_run(Position *p, const Limits *limits, bool info) {
     SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
     stop_requested = false;
+    tt_new_search();
     S.nodes = 0;
     S.stopped = false;
     S.can_stop = false;
