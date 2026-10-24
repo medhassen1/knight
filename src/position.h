@@ -54,6 +54,11 @@ bool in_check(const Position *p);
 bool make_move(Position *p, Move m);
 void unmake_move(Position *p);
 
+/* Pass the move to the opponent. The halfmove clock is zeroed so repetition
+ * detection never looks across the pass; unmake_null_move restores it. */
+void make_null_move(Position *p);
+void unmake_null_move(Position *p);
+
 bool is_repetition(const Position *p);
 bool insufficient_material(const Position *p);
 bool is_draw(const Position *p);

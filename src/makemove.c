@@ -139,6 +139,32 @@ void unmake_move(Position *p) {
     p->hash = u->hash;
 }
 
+void make_null_move(Position *p) {
+    Undo *u = &p->hist[p->ply];
+    u->move = MOVE_NONE;
+    u->captured = NO_PIECE;
+    u->castle = (uint8_t)p->castle;
+    u->ep = (int8_t)p->ep;
+    u->halfmove = (int16_t)p->halfmove;
+    u->hash = p->hash;
+    if (p->ep != NO_SQUARE) p->hash ^= z_ep[FILE_OF(p->ep)];
+    p->ep = NO_SQUARE;
+    p->halfmove = 0;
+    if (p->side == BLACK) p->fullmove++;
+    p->side ^= 1;
+    p->hash ^= z_side;
+    p->ply++;
+}
+
+void unmake_null_move(Position *p) {
+    const Undo *u = &p->hist[--p->ply];
+    p->side ^= 1;
+    if (p->side == BLACK) p->fullmove--;
+    p->ep = u->ep;
+    p->halfmove = u->halfmove;
+    p->hash = u->hash;
+}
+
 bool is_repetition(const Position *p) {
     int limit = p->ply - p->halfmove;
     if (limit < 0) limit = 0;
