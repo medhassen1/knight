@@ -189,8 +189,10 @@ static int quiesce(Position *p, int alpha, int beta, int ply) {
     return alpha;
 }
 
-static int negamax(Position *p, int depth, int alpha, int beta, int ply) {
+static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool allow_null) {
+    const bool pv_node = beta - alpha > 1;
     S.pv_len[ply] = ply;
+    (void)allow_null;
     if (ply > 0 && is_draw(p)) return 0;
     if (ply >= MAX_PLY - 1) return evaluate(p);
 
@@ -211,7 +213,7 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply) {
     const TTEntry *e = tt_probe(p->hash);
     if (e) {
         tt_move = e->move;
-        if (ply > 0 && e->depth >= depth) {
+        if (ply > 0 && e->depth >= depth && (!pv_node || !(features & SF_PVS))) {
             int s = score_from_tt(e->score, ply);
             if (e->flag == TT_EXACT) return s;
             if (e->flag == TT_LOWER && s >= beta) return s;
@@ -232,7 +234,15 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply) {
         bool quiet = !is_capture(p, m) && !MOVE_PROMO(m);
         if (!make_move(p, m)) continue;
         legal++;
-        int score = -negamax(p, depth - 1, -beta, -alpha, ply + 1);
+        S.move_at[ply] = m;
+        int score;
+        if ((features & SF_PVS) && legal > 1) {
+            /* Scout with a zero window; only a surprise needs the full window. */
+            score = -negamax(p, depth - 1, -alpha - 1, -alpha, ply + 1, true);
+            if (score > alpha && score < beta) score = -negamax(p, depth - 1, -beta, -alpha, ply + 1, true);
+        } else {
+            score = -negamax(p, depth - 1, -beta, -alpha, ply + 1, true);
+        }
         unmake_move(p);
         if (S.stopped) return 0;
         if (score > best) {
@@ -309,7 +319,7 @@ SearchResult search_run(Position *p, const Limits *limits, bool info) {
 
     for (int d = 1; d <= max_depth; d++) {
         S.can_stop = d > 1;
-        int score = negamax(p, d, -INF_SCORE, INF_SCORE, 0);
+        int score = negamax(p, d, -INF_SCORE, INF_SCORE, 0, false);
         if (S.stopped) break;
         r.score = score;
         r.depth = d;
