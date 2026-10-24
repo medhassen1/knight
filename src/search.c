@@ -116,6 +116,9 @@ enum {
 
 #define HISTORY_LIMIT 16384
 
+/* Marks a ply where no static evaluation was taken (the side to move is in check). */
+#define NO_EVAL 32001
+
 /* Late move reduction by depth and by how many moves were already searched. */
 static int lmr_table[64][64];
 static bool tables_ready;
@@ -233,6 +236,30 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         }
     }
 
+    /* Static evaluation, used by the pruning rules and the "improving" test. */
+    int static_eval = 0;
+    bool improving = false;
+    S.eval_at[ply] = NO_EVAL;
+    if (!check && (features & (SF_RFP | SF_RAZOR | SF_NMP | SF_FUT | SF_LMR))) {
+        static_eval = evaluate(p);
+        S.eval_at[ply] = static_eval;
+        improving = ply >= 2 && static_eval > S.eval_at[ply - 2];
+    }
+    const bool can_prune = ply > 0 && !pv_node && !check && beta > -MATE_BOUND && beta < MATE_BOUND;
+
+    /* Reverse futility: a position this far above beta will almost surely stay there. */
+    if ((features & SF_RFP) && can_prune && depth <= 6) {
+        int margin = 80 * depth - (improving ? 60 : 0);
+        if (static_eval - margin >= beta) return static_eval - margin;
+    }
+
+    /* Razoring: a position this far below alpha is unlikely to recover, so confirm with quiescence. */
+    if ((features & SF_RAZOR) && can_prune && depth <= 3 && static_eval + 250 + 120 * (depth - 1) <= alpha) {
+        int v = quiesce(p, alpha, beta, ply);
+        if (S.stopped) return 0;
+        if (v <= alpha) return v;
+    }
+
     Move list[MAX_MOVES];
     int scores[MAX_MOVES];
     int n = gen_moves(p, list, false);
@@ -257,6 +284,7 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
             if (pv_node) reduction--;
             if (scores[i] >= SCORE_COUNTER) reduction--; /* killers and counter moves */
             if (features & SF_HIST) reduction -= S.history[side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
+            if (!improving) reduction++;
             if (reduction > depth - 2) reduction = depth - 2;
             if (reduction < 0) reduction = 0;
         }
