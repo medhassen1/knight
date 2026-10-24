@@ -4,6 +4,8 @@
 #
 #   scripts/match_par.sh WORKERS GAMES_PER_WORKER [knight match options...]
 #
+# Set SEED_BASE to use a different block of seeds (and so different games).
+#
 # Example: compare the full search against one without late move reductions at
 # 50 ms per move over 8 x 96 games:
 #   scripts/match_par.sh 8 96 --a full --b full --movetime 50 --b-features all,-lmr
@@ -16,11 +18,12 @@ workers=$1
 games=$2
 shift 2
 bin=${KNIGHT:-./knight}
+base=${SEED_BASE:-0}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 i=1
 while [ "$i" -le "$workers" ]; do
-    "$bin" match --games "$games" --seed "$i" "$@" >"$tmp/$i.txt" &
+    "$bin" match --games "$games" --seed "$((base + i))" "$@" >"$tmp/$i.txt" &
     i=$((i + 1))
 done
 wait
