@@ -26,6 +26,7 @@ static void usage(void) {
            "      --random-plies N  --seed S   vary the games (default 2 random plies, seed 1)\n"
            "      --a full|classic  --b full|classic  --moves\n"
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
+           "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
 }
@@ -80,6 +81,11 @@ static int cmd_match(int argc, char **argv) {
         } else if (strcmp(a, "--a-off") == 0 || strcmp(a, "--b-off") == 0) {
             if (!parse_term_list(v, strcmp(a, "--a-off") == 0 ? &cfg.a_off : &cfg.b_off)) {
                 fprintf(stderr, "error: unknown evaluation term in '%s'\n", v);
+                return 2;
+            }
+        } else if (strcmp(a, "--a-features") == 0 || strcmp(a, "--b-features") == 0) {
+            if (!search_parse_features(v, strcmp(a, "--a-features") == 0 ? &cfg.a_feat : &cfg.b_feat)) {
+                fprintf(stderr, "error: unknown search feature in '%s'\n", v);
                 return 2;
             }
         } else if (strcmp(a, "--a") == 0 || strcmp(a, "--b") == 0) {
