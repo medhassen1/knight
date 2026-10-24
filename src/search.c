@@ -242,6 +242,10 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         }
     }
 
+    /* Internal iterative reduction: without a hash move the ordering is poor, so search shallower
+     * and let the result seed the table for the next iteration. */
+    if ((features & SF_IIR) && depth >= 4 && tt_move == MOVE_NONE) depth--;
+
     /* Static evaluation, used by the pruning rules and the "improving" test. */
     int static_eval = 0;
     bool improving = false;
