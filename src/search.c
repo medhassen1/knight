@@ -18,9 +18,16 @@ typedef struct {
     uint64_t max_nodes;
     bool stopped;
     bool can_stop;
+    int root_depth;      /* depth of the iteration being searched */
+    int root_ply;        /* position ply at the root, to tell game history from search */
+    int seldepth;        /* deepest ply reached by the current iteration, including quiescence */
     Move killers[MAX_PLY][2];
     Move pv[MAX_PLY][MAX_PLY];
     int pv_len[MAX_PLY];
+    Move move_at[MAX_PLY];           /* move made to reach each ply, for counter moves */
+    int eval_at[MAX_PLY];            /* static evaluation at each ply, for the "improving" test */
+    int16_t history[2][64][64];      /* quiet move success by side, from and to */
+    Move counter[64][64];            /* reply that refuted the previous move, by its from and to */
 } SearchState;
 
 static SearchState S;
@@ -61,7 +68,11 @@ bool search_parse_features(const char *list, unsigned *mask) {
 
 void search_stop(void) { stop_requested = true; }
 
-void search_reset(void) { memset(S.killers, 0, sizeof S.killers); }
+void search_reset(void) {
+    memset(S.killers, 0, sizeof S.killers);
+    memset(S.history, 0, sizeof S.history);
+    memset(S.counter, 0, sizeof S.counter);
+}
 
 static void check_stop(void) {
     if (search_poll_hook) search_poll_hook();
