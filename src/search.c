@@ -227,7 +227,10 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
     sort_moves(p, list, scores, n, tt_move, ply);
 
     int orig_alpha = alpha, best = -INF_SCORE, legal = 0;
+    const int side = p->side;
     Move best_move = MOVE_NONE;
+    Move tried_quiets[MAX_MOVES];
+    int n_tried = 0;
     for (int i = 0; i < n; i++) {
         pick_move(list, scores, n, i);
         Move m = list[i];
@@ -245,6 +248,7 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         }
         unmake_move(p);
         if (S.stopped) return 0;
+        if (quiet && score <= alpha && n_tried < MAX_MOVES) tried_quiets[n_tried++] = m;
         if (score > best) {
             best = score;
             best_move = m;
@@ -254,9 +258,21 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
                 for (int j = ply + 1; j < S.pv_len[ply + 1]; j++) S.pv[ply][j] = S.pv[ply + 1][j];
                 S.pv_len[ply] = S.pv_len[ply + 1] > ply + 1 ? S.pv_len[ply + 1] : ply + 1;
                 if (score >= beta) {
-                    if (quiet && S.killers[ply][0] != m) {
-                        S.killers[ply][1] = S.killers[ply][0];
-                        S.killers[ply][0] = m;
+                    if (quiet) {
+                        if (S.killers[ply][0] != m) {
+                            S.killers[ply][1] = S.killers[ply][0];
+                            S.killers[ply][0] = m;
+                        }
+                        if (features & SF_HIST) {
+                            /* Reward the cutoff move and punish the quiets tried before it. */
+                            int bonus = 170 * depth - 90;
+                            if (bonus > 1600) bonus = 1600;
+                            if (bonus < 1) bonus = 1;
+                            history_update(side, m, bonus);
+                            for (int k = 0; k < n_tried; k++) history_update(side, tried_quiets[k], -bonus);
+                            if (ply > 0 && S.move_at[ply - 1] != MOVE_NONE)
+                                S.counter[MOVE_FROM(S.move_at[ply - 1])][MOVE_TO(S.move_at[ply - 1])] = m;
+                        }
                     }
                     break;
                 }
