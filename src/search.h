@@ -47,6 +47,9 @@ typedef struct {
     long inc;          /* increment per move */
     int moves_to_go;   /* 0 = unknown */
     uint64_t max_nodes; /* 0 = no node limit */
+    int mate;          /* stop once a mate in this many moves is found, 0 = off */
+    Move searchmoves[MAX_MOVES]; /* restrict the root to these moves when n_searchmoves > 0 */
+    int n_searchmoves;
     bool infinite;
 } Limits;
 
