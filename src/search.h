@@ -25,8 +25,10 @@ enum {
 };
 #define SF_COUNT 11
 #define SF_ALL ((1u << SF_COUNT) - 1)
-/* What a normal game uses. Techniques that lost matches are left out here. */
-#define SF_DEFAULT SF_ALL
+/* What a normal game uses. Razoring and internal iterative reduction are left out:
+ * removing either changed the match score by +2 Elo (95% interval about +-16),
+ * so neither earned its place. See docs/SEARCH.md. */
+#define SF_DEFAULT (SF_ALL & ~(SF_RAZOR | SF_IIR))
 
 /* Choose which techniques the search uses. Defaults to SF_DEFAULT. */
 void search_set_features(unsigned enabled);
