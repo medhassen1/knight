@@ -186,6 +186,7 @@ static inline bool has_pieces(const Position *p, int side) {
 
 static int quiesce(Position *p, int alpha, int beta, int ply) {
     S.nodes++;
+    if (ply > S.seldepth) S.seldepth = ply;
     if ((S.nodes & 2047) == 0) check_stop();
     if (S.stopped) return 0;
     if (ply >= MAX_PLY - 1) return evaluate(p);
@@ -200,7 +201,17 @@ static int quiesce(Position *p, int alpha, int beta, int ply) {
     sort_moves(p, list, scores, n, MOVE_NONE, ply);
     for (int i = 0; i < n; i++) {
         pick_move(list, scores, n, i);
-        if (!make_move(p, list[i])) continue;
+        Move m = list[i];
+        if (!MOVE_PROMO(m)) {
+            /* Delta pruning: even winning the captured piece cannot lift the score to alpha. */
+            if (features & SF_DELTA) {
+                int victim = p->mailbox[MOVE_TO(m)] == NO_PIECE ? PAWN : PIECE_TYPE(p->mailbox[MOVE_TO(m)]);
+                if (stand + piece_value(victim) + 200 <= alpha) continue;
+            }
+            /* Skip captures that lose material in the exchange. */
+            if ((features & SF_SEE) && !see_ge(p, m, 0)) continue;
+        }
+        if (!make_move(p, m)) continue;
         int score = -quiesce(p, -beta, -alpha, ply + 1);
         unmake_move(p);
         if (S.stopped) return 0;
