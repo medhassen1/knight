@@ -178,6 +178,12 @@ static inline void pick_move(Move *list, int *scores, int n, int i) {
     }
 }
 
+/* True when `side` has any knight, bishop, rook or queen. */
+static inline bool has_pieces(const Position *p, int side) {
+    return (p->pc[MAKE_PIECE(side, KNIGHT)] | p->pc[MAKE_PIECE(side, BISHOP)] | p->pc[MAKE_PIECE(side, ROOK)] |
+            p->pc[MAKE_PIECE(side, QUEEN)]) != 0;
+}
+
 static int quiesce(Position *p, int alpha, int beta, int ply) {
     S.nodes++;
     if ((S.nodes & 2047) == 0) check_stop();
@@ -258,6 +264,18 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         int v = quiesce(p, alpha, beta, ply);
         if (S.stopped) return 0;
         if (v <= alpha) return v;
+    }
+
+    /* Null move: if passing still leaves the position above beta, a real move will too.
+     * Skipped without non-pawn material, where zugzwang makes passing look better than it is. */
+    if ((features & SF_NMP) && allow_null && can_prune && depth >= 3 && static_eval >= beta && has_pieces(p, p->side)) {
+        int r = 3 + depth / 4 + (static_eval - beta > 200 ? 1 : 0);
+        S.move_at[ply] = MOVE_NONE;
+        make_null_move(p);
+        int v = -negamax(p, depth - 1 - r, -beta, -beta + 1, ply + 1, false);
+        unmake_null_move(p);
+        if (S.stopped) return 0;
+        if (v >= beta) return v >= MATE_BOUND ? beta : v;
     }
 
     Move list[MAX_MOVES];
