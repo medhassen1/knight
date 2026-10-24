@@ -127,11 +127,21 @@ static void cmd_go(Position *p, char *args) {
     Limits lim;
     memset(&lim, 0, sizeof lim);
     long wtime = 0, btime = 0, winc = 0, binc = 0;
-    char *tok;
-    while ((tok = next_token(&args))) {
-        if (strcmp(tok, "infinite") == 0) lim.infinite = true;
-        else if (strcmp(tok, "ponder") == 0) continue;
-        else {
+    char *tok = next_token(&args);
+    while (tok) {
+        if (strcmp(tok, "infinite") == 0) {
+            lim.infinite = true;
+            tok = next_token(&args);
+        } else if (strcmp(tok, "ponder") == 0) {
+            tok = next_token(&args);
+        } else if (strcmp(tok, "searchmoves") == 0) {
+            /* Moves follow until the first token that is not a legal move. */
+            while ((tok = next_token(&args))) {
+                Move m = parse_uci_move(p, tok);
+                if (m == MOVE_NONE) break;
+                if (lim.n_searchmoves < MAX_MOVES) lim.searchmoves[lim.n_searchmoves++] = m;
+            }
+        } else {
             char *val = next_token(&args);
             if (!val) break;
             long v = atol(val);
@@ -143,6 +153,8 @@ static void cmd_go(Position *p, char *args) {
             else if (strcmp(tok, "binc") == 0) binc = v;
             else if (strcmp(tok, "movestogo") == 0) lim.moves_to_go = (int)v;
             else if (strcmp(tok, "nodes") == 0) lim.max_nodes = (uint64_t)v;
+            else if (strcmp(tok, "mate") == 0) lim.mate = (int)v;
+            tok = next_token(&args);
         }
     }
     lim.time_left = p->side == WHITE ? wtime : btime;
@@ -166,6 +178,15 @@ static void cmd_setoption(char *args) {
         }
     }
     char *value = tok ? next_token(&args) : NULL;
+    if (strcmp(name, "Threads") == 0) {
+        /* The engine is single threaded; accept the option so GUIs that always send it are happy. */
+        printf("info string Threads is accepted but this engine searches with one thread\n");
+        return;
+    }
+    if (strcmp(name, "Clear Hash") == 0) {
+        tt_clear();
+        return;
+    }
     if (strcmp(name, "Hash") == 0 && value) {
         long mb = atol(value);
         if (mb < 1) mb = 1;
@@ -181,6 +202,8 @@ static void handle_line(Position *p, char *line) {
     if (strcmp(cmd, "uci") == 0) {
         printf("id name %s %s\nid author %s\n", ENGINE_NAME, ENGINE_VERSION, ENGINE_AUTHOR);
         printf("option name Hash type spin default %d min 1 max 4096\n", DEFAULT_HASH_MB);
+        printf("option name Threads type spin default 1 min 1 max 64\n");
+        printf("option name Clear Hash type button\n");
         printf("uciok\n");
     } else if (strcmp(cmd, "isready") == 0) {
         printf("readyok\n");
