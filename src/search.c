@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,6 +115,17 @@ enum {
 };
 
 #define HISTORY_LIMIT 16384
+
+/* Late move reduction by depth and by how many moves were already searched. */
+static int lmr_table[64][64];
+static bool tables_ready;
+
+static void init_tables(void) {
+    if (tables_ready) return;
+    for (int d = 1; d < 64; d++)
+        for (int m = 1; m < 64; m++) lmr_table[d][m] = (int)(0.75 + log((double)d) * log((double)m) / 2.25);
+    tables_ready = true;
+}
 
 static int score_move(const Position *p, Move m, Move tt_move, int ply) {
     if (m == tt_move) return SCORE_TT;
@@ -239,9 +251,21 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         legal++;
         S.move_at[ply] = m;
         int score;
-        if ((features & SF_PVS) && legal > 1) {
-            /* Scout with a zero window; only a surprise needs the full window. */
-            score = -negamax(p, depth - 1, -alpha - 1, -alpha, ply + 1, true);
+        int reduction = 0;
+        if ((features & SF_LMR) && depth >= 3 && legal >= (pv_node ? 5 : 4) && quiet && !check && !in_check(p)) {
+            reduction = lmr_table[depth < 63 ? depth : 63][legal < 63 ? legal : 63];
+            if (pv_node) reduction--;
+            if (scores[i] >= SCORE_COUNTER) reduction--; /* killers and counter moves */
+            if (features & SF_HIST) reduction -= S.history[side][MOVE_FROM(m)][MOVE_TO(m)] / 4096;
+            if (reduction > depth - 2) reduction = depth - 2;
+            if (reduction < 0) reduction = 0;
+        }
+        if (legal == 1) {
+            score = -negamax(p, depth - 1, -beta, -alpha, ply + 1, true);
+        } else if ((features & SF_PVS) || reduction > 0) {
+            /* Scout with a zero window; only a surprise needs more work. */
+            score = -negamax(p, depth - 1 - reduction, -alpha - 1, -alpha, ply + 1, true);
+            if (reduction > 0 && score > alpha) score = -negamax(p, depth - 1, -alpha - 1, -alpha, ply + 1, true);
             if (score > alpha && score < beta) score = -negamax(p, depth - 1, -beta, -alpha, ply + 1, true);
         } else {
             score = -negamax(p, depth - 1, -beta, -alpha, ply + 1, true);
@@ -320,6 +344,7 @@ static void print_info(int depth, int score, long elapsed) {
 SearchResult search_run(Position *p, const Limits *limits, bool info) {
     SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
     stop_requested = false;
+    init_tables();
     tt_new_search();
     S.nodes = 0;
     S.stopped = false;
