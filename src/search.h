@@ -7,6 +7,37 @@
 #define MATE_BOUND (MATE - MAX_PLY)
 #define INF_SCORE 32000
 
+/* Search techniques that can be switched off one by one, so a match can
+ * measure what each is worth. With every bit clear the search is plain
+ * alpha-beta with a transposition table, MVV-LVA ordering and killer moves. */
+enum {
+    SF_PVS = 1u << 0,   /* principal variation search: zero-window scouts after the first move */
+    SF_NMP = 1u << 1,   /* null-move pruning */
+    SF_LMR = 1u << 2,   /* late move reductions */
+    SF_ASP = 1u << 3,   /* aspiration windows */
+    SF_HIST = 1u << 4,  /* history and counter-move ordering of quiet moves */
+    SF_SEE = 1u << 5,   /* exchange-based capture ordering and pruning */
+    SF_FUT = 1u << 6,   /* futility pruning of quiet moves near the leaves */
+    SF_RFP = 1u << 7,   /* reverse futility (static null move) pruning */
+    SF_RAZOR = 1u << 8, /* razoring: drop into quiescence when far below alpha */
+    SF_DELTA = 1u << 9, /* delta pruning in quiescence */
+    SF_IIR = 1u << 10   /* internal iterative reduction when there is no hash move */
+};
+#define SF_COUNT 11
+#define SF_ALL ((1u << SF_COUNT) - 1)
+
+/* Choose which techniques the search uses. Defaults to SF_DEFAULT. */
+void search_set_features(unsigned enabled);
+unsigned search_features(void);
+
+/* Short lowercase name of feature number `index` (0 .. SF_COUNT-1). */
+const char *search_feature_name(int index);
+
+/* Parse a comma list such as "pvs,lmr", "all", "none" or "all,-lmr".
+ * A list starting with a "-" item means "everything except". Returns false on
+ * an unknown name and leaves *mask unchanged. */
+bool search_parse_features(const char *list, unsigned *mask);
+
 typedef struct {
     int depth;         /* 0 = no depth limit */
     long movetime;     /* fixed time per move in ms, 0 = none */
