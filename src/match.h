@@ -9,6 +9,7 @@
 typedef struct {
     EvalMode a, b;      /* the two players are the same search with different evaluations */
     unsigned a_off, b_off; /* evaluation terms each player has switched off */
+    unsigned a_feat, b_feat; /* search features (SF_* bits) each player may use */
     int games;          /* total games; each opening is played twice with colours swapped */
     int depth;          /* fixed search depth per move, 0 = use nodes or movetime */
     uint64_t nodes;     /* node limit per move, 0 = none */
