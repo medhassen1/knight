@@ -18,11 +18,10 @@ static const char *bench_fens[] = {
     "2r3k1/pp3ppp/4p3/3pP3/3P4/P4N2/1P3PPP/6K1 b - - 0 1",
 };
 
-void run_bench(int depth) {
+static uint64_t bench_run(int depth, bool verbose) {
     static Position pos;
     if (tt_entries() == 0) tt_resize(16);
     uint64_t total = 0;
-    long start = now_ms();
     for (size_t i = 0; i < sizeof bench_fens / sizeof *bench_fens; i++) {
         pos_set_fen(&pos, bench_fens[i]);
         tt_clear();
@@ -30,11 +29,21 @@ void run_bench(int depth) {
         Limits lim = {0};
         lim.depth = depth;
         SearchResult r = search_run(&pos, &lim, false);
-        char mv[8];
-        move_to_uci(r.best, mv);
-        printf("position %zu: best %s nodes %llu\n", i + 1, mv, (unsigned long long)r.nodes);
+        if (verbose) {
+            char mv[8];
+            move_to_uci(r.best, mv);
+            printf("position %zu: best %s nodes %llu\n", i + 1, mv, (unsigned long long)r.nodes);
+        }
         total += r.nodes;
     }
+    return total;
+}
+
+uint64_t bench_nodes(int depth) { return bench_run(depth, false); }
+
+void run_bench(int depth) {
+    long start = now_ms();
+    uint64_t total = bench_run(depth, true);
     long ms = now_ms() - start;
     if (ms < 1) ms = 1;
     printf("\nnodes: %llu\ntime: %ld ms\nnps: %llu\n", (unsigned long long)total, ms,
