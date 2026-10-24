@@ -96,6 +96,7 @@ int main(void) {
     RUN(test_mate_limit_stops_the_search_early);
     RUN(test_losing_captures_are_not_played);
     RUN(test_bench_signature_is_stable);
+    RUN(test_bench_signature_matches_the_recorded_value);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
 
