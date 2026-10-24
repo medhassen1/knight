@@ -359,6 +359,19 @@ static void test_losing_captures_are_not_played(void) {
     }
 }
 
+/* The node totals below are a fingerprint of the search. If a deliberate change
+ * to the search or evaluation moves them, update them in the same commit and
+ * say why in the message; an accidental change shows up as a failure here. */
+static void test_bench_signature_matches_the_recorded_value(void) {
+    unsigned saved = search_features();
+    search_set_features(SF_DEFAULT);
+    CHECK_EQ_U64(bench_nodes(5), 30906);
+    CHECK_EQ_U64(bench_nodes(6), 63201);
+    search_set_features(0);
+    CHECK_EQ_U64(bench_nodes(5), 513715);
+    search_set_features(saved);
+}
+
 static void test_bench_signature_is_stable(void) {
     unsigned saved = search_features();
     search_set_features(SF_DEFAULT);
