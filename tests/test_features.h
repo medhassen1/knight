@@ -47,4 +47,32 @@ static void test_null_move_blocks_repetition_detection(void) {
     unmake_move(&p);
 }
 
+static void test_feature_list_parsing(void) {
+    unsigned m = 12345;
+    CHECK(search_parse_features("all", &m) && m == SF_ALL);
+    CHECK(search_parse_features("none", &m) && m == 0);
+    CHECK(search_parse_features("pvs", &m) && m == SF_PVS);
+    CHECK(search_parse_features("pvs,lmr,nmp", &m) && m == (SF_PVS | SF_LMR | SF_NMP));
+    CHECK(search_parse_features("all,-lmr", &m) && m == (SF_ALL & ~SF_LMR));
+    CHECK(search_parse_features("-lmr,-nmp", &m) && m == (SF_ALL & ~(SF_LMR | SF_NMP)));
+    CHECK(search_parse_features("none,see,hist", &m) && m == (SF_SEE | SF_HIST));
+    m = 77;
+    CHECK(!search_parse_features("pvs,bogus", &m) && m == 77);
+    CHECK(!search_parse_features("-", &m));
+    for (int i = 0; i < SF_COUNT; i++) {
+        unsigned one = 0;
+        CHECK(search_parse_features(search_feature_name(i), &one) && one == (1u << i));
+    }
+    CHECK(strcmp(search_feature_name(SF_COUNT), "?") == 0);
+}
+
+static void test_feature_selection_round_trips(void) {
+    unsigned saved = search_features();
+    search_set_features(SF_PVS | SF_LMR);
+    CHECK(search_features() == (SF_PVS | SF_LMR));
+    search_set_features(~0u);
+    CHECK(search_features() == SF_ALL);
+    search_set_features(saved);
+}
+
 #endif

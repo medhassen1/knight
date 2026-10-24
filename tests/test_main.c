@@ -82,6 +82,8 @@ int main(void) {
     RUN(test_see_ge_matches_see);
     RUN(test_see_bounds_over_random_games);
 
+    RUN(test_feature_list_parsing);
+    RUN(test_feature_selection_round_trips);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
 
