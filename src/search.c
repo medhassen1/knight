@@ -23,6 +23,8 @@ typedef struct {
     int root_depth;      /* depth of the iteration being searched */
     int root_ply;        /* position ply at the root, to tell game history from search */
     int seldepth;        /* deepest ply reached by the current iteration, including quiescence */
+    Move root_filter[MAX_MOVES]; /* moves the root may play when n_root_filter > 0 */
+    int n_root_filter;
     Move killers[MAX_PLY][2];
     Move pv[MAX_PLY][MAX_PLY];
     int pv_len[MAX_PLY];
@@ -94,6 +96,26 @@ static inline int score_from_tt(int score, int ply) {
     if (score >= MATE_BOUND) return score - ply;
     if (score <= -MATE_BOUND) return score + ply;
     return score;
+}
+
+/* Repetition inside the search: a position that already occurred below the
+ * root counts as a draw at once, but one that only occurred in the game
+ * before the root needs to have happened twice. */
+static bool search_repetition(const Position *p) {
+    int limit = p->ply - p->halfmove;
+    if (limit < 0) limit = 0;
+    int seen = 0;
+    for (int i = p->ply - 2; i >= limit; i -= 2) {
+        if (p->hist[i].hash != p->hash) continue;
+        if (i >= S.root_ply || ++seen >= 2) return true;
+    }
+    return false;
+}
+
+static inline bool in_list(const Move *list, int n, Move m) {
+    for (int i = 0; i < n; i++)
+        if (list[i] == m) return true;
+    return false;
 }
 
 static inline bool is_capture(const Position *p, Move m) {
@@ -224,12 +246,12 @@ static int quiesce(Position *p, int alpha, int beta, int ply) {
 static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool allow_null) {
     const bool pv_node = beta - alpha > 1;
     S.pv_len[ply] = ply;
-    (void)allow_null;
-    if (ply > 0 && is_draw(p)) return 0;
+    if (ply > S.seldepth) S.seldepth = ply;
+    if (ply > 0 && (p->halfmove >= 100 || insufficient_material(p) || search_repetition(p))) return 0;
     if (ply >= MAX_PLY - 1) return evaluate(p);
 
     bool check = in_check(p);
-    if (check) depth++;
+    if (check && ply < 2 * S.root_depth + 4) depth++; /* the cap keeps long check sequences finite */
     if (depth <= 0) return quiesce(p, alpha, beta, ply);
 
     S.nodes++;
@@ -306,6 +328,7 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
     for (int i = 0; i < n; i++) {
         pick_move(list, scores, n, i);
         Move m = list[i];
+        if (ply == 0 && S.n_root_filter > 0 && !in_list(S.root_filter, S.n_root_filter, m)) continue;
         bool quiet = !is_capture(p, m) && !MOVE_PROMO(m);
         if (!make_move(p, m)) continue;
         legal++;
@@ -398,8 +421,8 @@ static void print_info(int depth, int score, long elapsed) {
     char sc[32];
     format_score(score, sc, sizeof sc);
     long ms = elapsed ? elapsed : 1;
-    printf("info depth %d score %s nodes %llu nps %llu time %ld pv", depth, sc,
-           (unsigned long long)S.nodes, (unsigned long long)(S.nodes * 1000 / (uint64_t)ms), elapsed);
+    printf("info depth %d seldepth %d score %s nodes %llu nps %llu hashfull %d time %ld pv", depth, S.seldepth, sc,
+           (unsigned long long)S.nodes, (unsigned long long)(S.nodes * 1000 / (uint64_t)ms), tt_hashfull(), elapsed);
     for (int i = 0; i < S.pv_len[0]; i++) {
         char mv[8];
         move_to_uci(S.pv[0][i], mv);
@@ -407,6 +430,35 @@ static void print_info(int depth, int score, long elapsed) {
     }
     printf("\n");
     fflush(stdout);
+}
+
+/* One iteration at the root. With aspiration windows the search starts in a
+ * narrow band around the last score and widens it whenever the result falls
+ * outside. */
+static int search_iteration(Position *p, int depth, int previous) {
+    if (!(features & SF_ASP) || depth < 5 || previous >= MATE_BOUND || previous <= -MATE_BOUND)
+        return negamax(p, depth, -INF_SCORE, INF_SCORE, 0, false);
+    int delta = 25;
+    int alpha = previous - delta, beta = previous + delta;
+    for (;;) {
+        if (alpha < -INF_SCORE) alpha = -INF_SCORE;
+        if (beta > INF_SCORE) beta = INF_SCORE;
+        int score = negamax(p, depth, alpha, beta, 0, false);
+        if (S.stopped) return score;
+        if (score <= alpha) {
+            beta = (alpha + beta) / 2; /* keep the old beta close so the re-search stays cheap */
+            alpha = score - delta;
+        } else if (score >= beta) {
+            beta = score + delta;
+        } else {
+            return score;
+        }
+        delta += delta / 2;
+        if (delta > 500) {
+            alpha = -INF_SCORE;
+            beta = INF_SCORE;
+        }
+    }
 }
 
 SearchResult search_run(Position *p, const Limits *limits, bool info) {
@@ -418,17 +470,23 @@ SearchResult search_run(Position *p, const Limits *limits, bool info) {
     S.stopped = false;
     S.can_stop = false;
     S.start = now_ms();
+    S.root_ply = p->ply;
     long alloc = limits->infinite ? 0 : allocate_time(limits);
     S.hard_limit = alloc;
     S.max_nodes = limits->max_nodes;
+    S.n_root_filter = limits->n_searchmoves;
+    for (int i = 0; i < limits->n_searchmoves; i++) S.root_filter[i] = limits->searchmoves[i];
     memset(S.pv_len, 0, sizeof S.pv_len);
+    memset(S.move_at, 0, sizeof S.move_at);
 
     int max_depth = limits->depth > 0 ? limits->depth : MAX_PLY - 2;
     if (max_depth > MAX_PLY - 2) max_depth = MAX_PLY - 2;
 
     for (int d = 1; d <= max_depth; d++) {
         S.can_stop = d > 1;
-        int score = negamax(p, d, -INF_SCORE, INF_SCORE, 0, false);
+        S.root_depth = d;
+        S.seldepth = 0;
+        int score = search_iteration(p, d, r.score);
         if (S.stopped) break;
         r.score = score;
         r.depth = d;
@@ -437,13 +495,20 @@ SearchResult search_run(Position *p, const Limits *limits, bool info) {
         r.elapsed_ms = now_ms() - S.start;
         if (info) print_info(d, score, r.elapsed_ms);
         if (alloc && r.elapsed_ms * 2 > alloc) break; /* not enough time for another iteration */
-        if (score >= MATE_BOUND - 0 && d > (MATE - score) + 1 && !limits->infinite) break;
+        if (score >= MATE_BOUND && d > (MATE - score) + 1 && !limits->infinite) break;
+        if (limits->mate > 0 && score >= MATE - 2 * limits->mate + 1) break;
     }
     r.nodes = S.nodes;
     r.elapsed_ms = now_ms() - S.start;
     if (r.best == MOVE_NONE) {
         Move list[MAX_MOVES];
-        if (gen_legal(p, list) > 0) r.best = list[0];
+        int n = gen_legal(p, list);
+        for (int i = 0; i < n; i++) {
+            if (S.n_root_filter == 0 || in_list(S.root_filter, S.n_root_filter, list[i])) {
+                r.best = list[i];
+                break;
+            }
+        }
     }
     return r;
 }
