@@ -1,10 +1,13 @@
 #ifndef KNIGHT_TEST_FEATURES_H
 #define KNIGHT_TEST_FEATURES_H
 
+#include <stdlib.h>
+
 #include "harness.h"
 #include "movegen.h"
 #include "notation.h"
 #include "position.h"
+#include "bench.h"
 #include "search.h"
 #include "tt.h"
 
@@ -126,6 +129,229 @@ static void test_tt_hashfull_counts_recent_entries(void) {
     tt_new_search();
     CHECK(tt_hashfull() == 0); /* nothing written during the new search yet */
     tt_resize(16);
+}
+
+/* ---- search technique tests ------------------------------------------------ */
+
+static SearchResult run_depth_with(Position *p, int depth, unsigned features) {
+    unsigned saved = search_features();
+    search_set_features(features);
+    Limits lim = {0};
+    lim.depth = depth;
+    tt_clear();
+    search_reset();
+    SearchResult r = search_run(p, &lim, false);
+    search_set_features(saved);
+    return r;
+}
+
+/* The feature sets every technique test runs under: none, each alone, and all. */
+static unsigned feature_sets(int i) {
+    if (i == 0) return 0;
+    if (i <= SF_COUNT) return 1u << (i - 1);
+    return SF_ALL;
+}
+#define FEATURE_SET_COUNT (SF_COUNT + 2)
+
+/* Exhaustive proof that the side to move can force mate within n moves. */
+static bool mate_within(Position *p, int n) {
+    Move list[MAX_MOVES];
+    int cnt = gen_legal(p, list);
+    for (int i = 0; i < cnt; i++) {
+        make_move(p, list[i]);
+        Move replies[MAX_MOVES];
+        int r = gen_legal(p, replies);
+        bool wins;
+        if (r == 0) {
+            wins = in_check(p);
+        } else if (n > 1) {
+            wins = true;
+            for (int j = 0; j < r && wins; j++) {
+                make_move(p, replies[j]);
+                wins = mate_within(p, n - 1);
+                unmake_move(p);
+            }
+        } else {
+            wins = false;
+        }
+        unmake_move(p);
+        if (wins) return true;
+    }
+    return false;
+}
+
+/* Smallest n (1..max) with a forced mate in n for the side to move, or 0. */
+static int mate_distance(Position *p, int max) {
+    for (int n = 1; n <= max; n++)
+        if (mate_within(p, n)) return n;
+    return 0;
+}
+
+static uint64_t feat_rng = 0x2545F4914F6CDD1DULL;
+static uint64_t feat_rand(void) {
+    feat_rng ^= feat_rng << 13;
+    feat_rng ^= feat_rng >> 7;
+    feat_rng ^= feat_rng << 17;
+    return feat_rng;
+}
+
+/* A random sparse position with white to move and the black king not in check. */
+static bool random_sparse_position(Position *p) {
+    char board[64];
+    memset(board, 0, sizeof board);
+    int wk = (int)(feat_rand() % 64), bk = (int)(feat_rand() % 64);
+    if (wk == bk || (abs(FILE_OF(wk) - FILE_OF(bk)) <= 1 && abs(RANK_OF(wk) - RANK_OF(bk)) <= 1)) return false;
+    board[wk] = 'K';
+    board[bk] = 'k';
+    const char *white = "QRRBNP", *black = "qrrbnp";
+    int extras = 1 + (int)(feat_rand() % 3);
+    for (int i = 0; i < extras; i++) {
+        int sq = (int)(feat_rand() % 64);
+        if (board[sq]) continue;
+        bool is_white = feat_rand() % 3 != 0; /* mostly white pieces so mates are common */
+        char pc = (is_white ? white : black)[feat_rand() % 6];
+        if ((pc == 'P' || pc == 'p') && (RANK_OF(sq) == 0 || RANK_OF(sq) == 7)) continue;
+        board[sq] = pc;
+    }
+    char fen[100], *o = fen;
+    for (int r = 7; r >= 0; r--) {
+        int empty = 0;
+        for (int f = 0; f < 8; f++) {
+            char c = board[SQ(f, r)];
+            if (!c) {
+                empty++;
+                continue;
+            }
+            if (empty) *o++ = (char)('0' + empty);
+            empty = 0;
+            *o++ = c;
+        }
+        if (empty) *o++ = (char)('0' + empty);
+        if (r) *o++ = '/';
+    }
+    strcpy(o, " w - - 0 1");
+    if (!pos_set_fen(p, fen)) return false;
+    return !attacked(p, king_sq(p, BLACK), WHITE);
+}
+
+static void test_mate_search_is_sound_and_complete_in_every_configuration(void) {
+    static Position p;
+    int mates = 0, tried = 0;
+    for (int i = 0; i < 600 && mates < 40; i++) {
+        if (!random_sparse_position(&p)) continue;
+        int truth = mate_distance(&p, 2);
+        tried++;
+        for (int f = 0; f < FEATURE_SET_COUNT; f += (f == 0 ? 1 : 3)) {
+            Position q = p;
+            SearchResult r = run_depth_with(&q, truth ? 2 * truth + 2 : 6, feature_sets(f));
+            if (truth) {
+                if (r.score != MATE - (2 * truth - 1)) {
+                    char fen[100];
+                    pos_to_fen(&p, fen, sizeof fen);
+                    printf("  features %u: %s: want mate in %d, got score %d\n", feature_sets(f), fen, truth, r.score);
+                }
+                CHECK(r.score == MATE - (2 * truth - 1));
+            } else {
+                /* No forced mate within two moves: the search may not claim one. */
+                CHECK(r.score < MATE - 3);
+            }
+        }
+        if (truth) mates++;
+    }
+    CHECK(mates >= 15);
+    CHECK(tried >= 100);
+}
+
+static void test_every_technique_returns_legal_moves(void) {
+    static Position p;
+    uint64_t x = 0xD1B54A32D192ED03ULL;
+    for (int game = 0; game < 6; game++) {
+        pos_startpos(&p);
+        for (int ply = 0; ply < 60; ply++) {
+            Move legal[MAX_MOVES];
+            int n = gen_legal(&p, legal);
+            if (n == 0 || is_draw(&p)) break;
+            if (ply % 6 == 0) {
+                for (int f = 0; f < FEATURE_SET_COUNT; f++) {
+                    Position q = p;
+                    SearchResult r = run_depth_with(&q, 4, feature_sets(f));
+                    bool ok = false;
+                    for (int i = 0; i < n; i++) ok |= legal[i] == r.best;
+                    CHECK(ok);
+                    CHECK(q.hash == p.hash); /* the position is restored */
+                }
+            }
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            make_move(&p, legal[x % (uint64_t)n]);
+        }
+    }
+}
+
+static void test_search_is_deterministic_for_every_configuration(void) {
+    static Position p;
+    CHECK(pos_set_fen(&p, "r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10"));
+    for (int f = 0; f < FEATURE_SET_COUNT; f++) {
+        Position a = p, b = p;
+        SearchResult ra = run_depth_with(&a, 5, feature_sets(f));
+        SearchResult rb = run_depth_with(&b, 5, feature_sets(f));
+        CHECK(ra.best == rb.best && ra.score == rb.score && ra.nodes == rb.nodes);
+    }
+}
+
+static void test_node_limit_holds_with_every_technique(void) {
+    static Position p;
+    CHECK(pos_set_fen(&p, "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"));
+    unsigned saved = search_features();
+    search_set_features(SF_ALL);
+    Limits lim = {0};
+    lim.max_nodes = 20000;
+    tt_clear();
+    search_reset();
+    SearchResult r = search_run(&p, &lim, false);
+    search_set_features(saved);
+    CHECK(r.nodes <= 20000 + 4096);
+    CHECK(r.best != MOVE_NONE);
+}
+
+static void test_searchmoves_restricts_the_root(void) {
+    static Position p;
+    pos_startpos(&p);
+    Limits lim = {0};
+    lim.depth = 4;
+    lim.searchmoves[0] = parse_uci_move(&p, "a2a3");
+    lim.searchmoves[1] = parse_uci_move(&p, "h2h3");
+    lim.n_searchmoves = 2;
+    tt_clear();
+    search_reset();
+    SearchResult r = search_run(&p, &lim, false);
+    CHECK(r.best == lim.searchmoves[0] || r.best == lim.searchmoves[1]);
+}
+
+static void test_mate_limit_stops_the_search_early(void) {
+    static Position p;
+    CHECK(pos_set_fen(&p, "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"));
+    Limits lim = {0};
+    lim.mate = 1;
+    lim.depth = 30;
+    tt_clear();
+    search_reset();
+    SearchResult r = search_run(&p, &lim, false);
+    char mv[8];
+    move_to_uci(r.best, mv);
+    CHECK_STR(mv, "a1a8");
+    CHECK(r.depth <= 3);
+}
+
+static void test_bench_signature_is_stable(void) {
+    unsigned saved = search_features();
+    search_set_features(SF_DEFAULT);
+    uint64_t first = bench_nodes(5);
+    uint64_t second = bench_nodes(5);
+    search_set_features(saved);
+    CHECK(first > 1000);
+    CHECK_EQ_U64(first, second);
 }
 
 #endif
