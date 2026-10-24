@@ -13,8 +13,9 @@ notation.*   UCI and SAN text
 perft.*      correctness oracle for movegen
 eval*.c      static evaluation: tapered full version, classic baseline
 pawns.*      pawn structure with a pawn hash table
-tt.*         transposition table
-search.*     iterative deepening alpha-beta
+see.*        static exchange evaluation
+tt.*         transposition table: aged buckets
+search.*     iterative deepening alpha-beta with pruning and reductions
 uci.*        protocol loop, input polling
 bench.*      bench and self-play drivers
 openings.*   opening lines for varied games
@@ -88,19 +89,38 @@ off so each can be tested on its own. `knight epd FILE` runs a tactics suite.
 ## Search
 
 `search_run` does iterative deepening from depth 1 and keeps the best move of
-the last fully completed iteration. `negamax` is a fail-soft alpha-beta
-search with:
+the last fully completed iteration. Each iteration is `search_iteration`,
+which wraps `negamax` in an aspiration window once the depth reaches 5.
+`negamax` is a fail-soft alpha-beta search. Its techniques are listed in
+`docs/SEARCH.md` with a measured strength value for each; all of them can be
+switched off one by one (`SF_*` bits in `search.h`, `--features` on `bench`,
+`--a-features` / `--b-features` on `match`) so that claim can be re-checked.
 
-- a transposition table probed at every node (cutoffs only away from the root),
-- a one-ply check extension,
+Always on:
+
+- a transposition table probed at every node (cutoffs only away from the root
+  and, with principal variation search, away from PV nodes),
+- a one-ply check extension, capped at `2 * root_depth + 4` plies from the root,
 - mate-distance pruning,
-- draw detection (fifty moves, repetition, insufficient material),
-- move ordering: hash move, captures by MVV-LVA, queen promotions, killers,
+- draw detection: fifty moves, insufficient material, and repetition. A
+  position repeated below the root is a draw at once; one that only occurred
+  in the game before the root must have occurred twice,
+- internal null moves: `make_null_move` zeroes the halfmove clock so
+  repetition detection never looks across a pass,
 - quiescence search over captures and promotions at the leaves.
+
+Move ordering uses bands: hash move, good captures (MVV-LVA, or exchange value
+>= 0 with SEE), queen promotions, killers, the counter move, quiets by history,
+and captures that lose material last. Scores are in `score_move`.
 
 Mate scores are stored relative to the node (`score +/- ply`) in the
 transposition table and converted back on probe so that "mate in N" stays
 correct across transpositions.
+
+The transposition table groups four 16-byte entries per 64-byte bucket. A
+store overwrites the entry for the same position, else an empty slot, else the
+entry with the lowest `depth - 8 * age`, where age counts searches since the
+entry was written. `tt_new_search` advances the generation.
 
 Time control is cooperative: every 2048 nodes the search checks its hard
 limit, the node limit and `search_poll_hook`. The first iteration never
@@ -123,6 +143,11 @@ is why `stop` works without threads.
 - `tests/test_eval.h`: per-term tests, phase, endgame scaling, trace
   consistency, pawn cache behaviour and a colour-symmetry fuzz over positions
   from random games.
+- `tests/test_see.h`: exchange values on hand-built positions and invariants over random games.
+- `tests/test_features.h`: null moves, transposition table buckets and aging, feature
+  parsing, and for every search configuration: legality of the chosen move,
+  determinism, the node limit, `searchmoves`, `go mate`, and that mate scores are
+  sound and complete against an exhaustive mate-in-N proof on random sparse positions.
 - `tests/test_epd.h` and `tests/epd/tactics.epd`: EPD parsing and a hand-made
   tactics suite that the CLI test requires to be solved completely.
 - `tests/cli_test.sh`: perft, divide, eval, bench determinism, epd, match,
