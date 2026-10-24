@@ -88,6 +88,13 @@ int main(void) {
     RUN(test_tt_prefers_to_evict_old_searches);
     RUN(test_tt_same_key_is_overwritten_in_place);
     RUN(test_tt_hashfull_counts_recent_entries);
+    RUN(test_mate_search_is_sound_and_complete_in_every_configuration);
+    RUN(test_every_technique_returns_legal_moves);
+    RUN(test_search_is_deterministic_for_every_configuration);
+    RUN(test_node_limit_holds_with_every_technique);
+    RUN(test_searchmoves_restricts_the_root);
+    RUN(test_mate_limit_stops_the_search_early);
+    RUN(test_bench_signature_is_stable);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
 
