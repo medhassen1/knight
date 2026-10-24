@@ -12,6 +12,7 @@
 MatchConfig match_default_config(void) {
     MatchConfig cfg;
     memset(&cfg, 0, sizeof cfg);
+    cfg.a_feat = cfg.b_feat = SF_DEFAULT;
     cfg.a = EVAL_FULL;
     cfg.b = EVAL_CLASSIC;
     cfg.games = 48;
@@ -75,6 +76,8 @@ GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchC
         bool a_to_move = (pos.side == WHITE) == a_is_white;
         eval_set_mode(a_to_move ? cfg->a : cfg->b);
         eval_set_disabled_terms(a_to_move ? cfg->a_off : cfg->b_off);
+        unsigned saved_features = search_features();
+        search_set_features(a_to_move ? cfg->a_feat : cfg->b_feat);
         /* The two players use different evaluations, so scores one stored must
          * not be read back by the other. */
         tt_clear();
@@ -87,6 +90,7 @@ GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchC
         SearchResult r = search_run(&pos, &lim, false);
         eval_set_mode(EVAL_FULL);
         eval_set_disabled_terms(0);
+        search_set_features(saved_features);
         if (moves_out) {
             char san[16];
             move_to_san(&pos, r.best, san);
@@ -149,6 +153,15 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
         fprintf(out, "%s without:", side ? "B" : "A");
         for (int t = 0; t <= TERM_COUNT; t++)
             if (off & (1u << t)) fprintf(out, " %s", t == TERM_COUNT ? "scale" : eval_term_short_name(t));
+        fprintf(out, "\n");
+    }
+    for (int side = 0; side < 2; side++) {
+        unsigned feat = side ? cfg->b_feat : cfg->a_feat;
+        if (feat == SF_DEFAULT) continue;
+        fprintf(out, "%s search features:", side ? "B" : "A");
+        if (!feat) fprintf(out, " none");
+        for (int f = 0; f < SF_COUNT; f++)
+            if (feat & (1u << f)) fprintf(out, " %s", search_feature_name(f));
         fprintf(out, "\n");
     }
     fprintf(out, "\n");
