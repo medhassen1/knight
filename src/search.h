@@ -25,6 +25,8 @@ enum {
 };
 #define SF_COUNT 11
 #define SF_ALL ((1u << SF_COUNT) - 1)
+/* What a normal game uses. Techniques that lost matches are left out here. */
+#define SF_DEFAULT SF_ALL
 
 /* Choose which techniques the search uses. Defaults to SF_DEFAULT. */
 void search_set_features(unsigned enabled);
