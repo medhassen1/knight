@@ -18,7 +18,7 @@ static void usage(void) {
            "  knight                      speak UCI on stdin/stdout\n"
            "  knight perft N [FEN]        count leaf nodes to depth N\n"
            "  knight divide N [FEN]       per-move perft breakdown\n"
-           "  knight bench [DEPTH]        fixed-depth search benchmark (default 6)\n"
+           "  knight bench [DEPTH] [--features LIST]   fixed-depth search benchmark (default 6)\n"
            "  knight selfplay [MS] [PLY]  engine plays itself (default 100 ms, 120 plies)\n"
            "  knight eval FEN             evaluation of a position, term by term\n"
            "  knight match [options]      play one evaluation against another\n"
@@ -175,7 +175,20 @@ int main(int argc, char **argv) {
         if (strcmp(cmd, "perft") == 0) printf("nodes: %llu\n", (unsigned long long)n);
         fprintf(stderr, "%ld ms\n", ms);
     } else if (strcmp(cmd, "bench") == 0) {
-        run_bench(argc > 2 ? atoi(argv[2]) : 6);
+        int depth = 6;
+        for (int i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "--features") == 0 && i + 1 < argc) {
+                unsigned mask;
+                if (!search_parse_features(argv[++i], &mask)) {
+                    fprintf(stderr, "error: unknown search feature in '%s'\n", argv[i]);
+                    return 2;
+                }
+                search_set_features(mask);
+            } else {
+                depth = atoi(argv[i]);
+            }
+        }
+        run_bench(depth);
     } else if (strcmp(cmd, "selfplay") == 0) {
         run_selfplay(argc > 2 ? atol(argv[2]) : 100, argc > 3 ? atoi(argv[3]) : 120);
     } else if (strcmp(cmd, "epd") == 0) {
