@@ -24,6 +24,7 @@ $BIN epd tests/epd/wac.epd --depth 12 | grep -q '^solved 7 of 7' || fail "epd su
 out=$($BIN selfplay 10 160)
 echo "$out" | grep -q 'illegal move' && fail "selfplay played an illegal move"
 echo "$out" | tail -1 | grep -Eq '^(1-0|0-1|1/2-1/2|\*)$' || fail "selfplay ends with a result"
+$BIN epd tests/epd/mates.epd --depth 8 | grep -q '^solved 8 of 8' || fail "epd suite finds every forced mate"
 $BIN epd /no/such/file.epd >/dev/null 2>&1; [ $? -eq 2 ] || fail "epd on a missing file exits 2"
 $BIN match --games 2 --depth 2 | grep -q '^full ' || fail "match prints a result row"
 $BIN match --games 0 >/dev/null 2>&1; [ $? -eq 2 ] || fail "match rejects zero games"
