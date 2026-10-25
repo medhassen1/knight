@@ -124,6 +124,18 @@ static inline bool is_capture(const Position *p, Move m) {
            (PIECE_TYPE(p->mailbox[from]) == PAWN && to == p->ep && FILE_OF(from) != FILE_OF(to));
 }
 
+/* True when capture `m` does not lose material in the exchange. Taking a piece
+ * worth at least as much as the capturer cannot lose (the worst case is a
+ * recapture of an equal value, and the capturer may stop there), so only the
+ * remaining captures need the full exchange evaluation. */
+static inline bool capture_is_sound(const Position *p, Move m) {
+    int from = MOVE_FROM(m), to = MOVE_TO(m);
+    if (!MOVE_PROMO(m) && p->mailbox[to] != NO_PIECE &&
+        see_value(PIECE_TYPE(p->mailbox[to])) >= see_value(PIECE_TYPE(p->mailbox[from])))
+        return true;
+    return see_ge(p, m, 0);
+}
+
 /* Move ordering bands, best first: hash move, good captures, queen promotions,
  * killers, counter move, quiets by history, then captures that lose material. */
 enum {
@@ -159,7 +171,7 @@ static int score_move(const Position *p, Move m, Move tt_move, int ply) {
     if (is_capture(p, m)) {
         int victim = p->mailbox[to] == NO_PIECE ? PAWN : PIECE_TYPE(p->mailbox[to]);
         int mvv = piece_value(victim) * 10 - attacker;
-        if ((features & SF_SEE) && !see_ge(p, m, 0)) return SCORE_BAD_CAPTURE + mvv;
+        if ((features & SF_SEE) && !capture_is_sound(p, m)) return SCORE_BAD_CAPTURE + mvv;
         return SCORE_GOOD_CAPTURE + mvv;
     }
     if (MOVE_PROMO(m) == QUEEN) return SCORE_PROMO;
@@ -231,7 +243,7 @@ static int quiesce(Position *p, int alpha, int beta, int ply) {
                 if (stand + piece_value(victim) + 200 <= alpha) continue;
             }
             /* Skip captures that lose material in the exchange. */
-            if ((features & SF_SEE) && !see_ge(p, m, 0)) continue;
+            if ((features & SF_SEE) && !capture_is_sound(p, m)) continue;
         }
         if (!make_move(p, m)) continue;
         int score = -quiesce(p, -beta, -alpha, ply + 1);
