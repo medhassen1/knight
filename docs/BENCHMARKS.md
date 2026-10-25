@@ -38,7 +38,7 @@ What changed against day 2:
   the obvious next speedup and has not been tried.
 - The transposition table now holds four entries per 64-byte bucket; at depth 7
   the old search used 8 550 901 nodes with the old table and 8 236 689 with the
-  bucketed one.
+  bucketed one (measured before the check extension became switchable).
 
 ## Fingerprint
 
