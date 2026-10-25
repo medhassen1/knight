@@ -34,8 +34,12 @@ What changed against day 2:
   exchange evaluation and keeps history tables. Speed fell from about 5.6 to
   2.0 million nodes per second. This is why the strength gain is smaller under
   a time limit (+159 Elo) than under a node limit (+253 Elo); see
-  `docs/SEARCH.md`. Caching the static evaluation in the transposition table is
-  the obvious next speedup and has not been tried.
+  `docs/SEARCH.md`. A profile at depth 10 puts about 30% of the time in the
+  full evaluation (one call per interior node), 15% in transposition table
+  probes, 12% in the exchange evaluation and the rest in move generation and
+  the search itself. Caching the static evaluation in the transposition table
+  was tried: the search was node-for-node identical and the time did not move
+  (331 to 347 ms against 335 to 351 ms at depth 10), so it was not kept.
 - The transposition table now holds four entries per 64-byte bucket; at depth 7
   the old search used 8 550 901 nodes with the old table and 8 236 689 with the
   bucketed one (measured before the check extension became switchable).
