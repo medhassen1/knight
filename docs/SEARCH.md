@@ -42,6 +42,7 @@ technique saves, not how well it plays.
 | exchange-based ordering and pruning (`see`) | yes | +46 | +30 to +62 | 414,956 |
 | aspiration windows (`asp`) | yes | +29 | +13 to +45 | 277,638 |
 | delta pruning (`delta`) | yes | +15 | 0 to +30 | 349,988 |
+| check extension (`ext`) | yes | +11 | -6 to +28 | 250,587 |
 | reverse futility pruning (`rfp`) | yes | +11 | -6 to +27 | 453,011 |
 | null-move pruning (`nmp`) | yes | +9 | -8 to +25 | 370,682 |
 | futility pruning (`fut`) | yes | +9 | -7 to +24 | 326,231 |
@@ -59,6 +60,11 @@ How to read this:
 - **The PVS row measures more than PVS.** The pruning rules (null move, reverse
   futility, futility, razoring) only run at zero-window nodes, and without PVS
   there are almost none, so removing PVS removes them too.
+- **The check extension** costs about a quarter more nodes at depth 9 and gained
+  +11 Elo (interval -6 to +28). It stays on: the point estimate is positive and
+  without it the search can miss a mate at the horizon, because quiescence does
+  not look at check evasions. Its measurement row was run against the default
+  set, not the everything-on set.
 - **Four pruning rules are small**: delta, reverse futility, null move and
   futility each measured between +9 and +15 Elo with intervals that touch or
   include zero. They stay on because the point estimates are positive, they
@@ -150,6 +156,9 @@ a quiet move that does not give check is skipped when
 pat score plus the captured piece's value plus 200 cannot reach alpha.
 Promotions are never skipped.
 
+**Check extension (`ext`).** When the side to move is in check the search
+depth is not reduced for that ply, as long as `ply < 2 * iteration_depth + 4`.
+
 **Razoring (`razor`, off).** At depth 3 or less in a non-PV node not in check,
 when `static_eval + 250 + 120 * (depth - 1) <= alpha`, confirm with quiescence
 and return its result if it is still at or below alpha.
@@ -160,8 +169,6 @@ more, search one ply shallower.
 ## Always on
 
 - Mate-distance pruning and mate scores stored relative to the node.
-- A one-ply check extension, capped so it stops once `ply` reaches
-  `2 * iteration_depth + 4`.
 - Repetition below the root counts as a draw at once; a position that only
   occurred in the game before the root must have occurred twice.
 - Killer moves (two per ply) and MVV-LVA ordering of captures.
