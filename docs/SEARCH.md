@@ -90,7 +90,8 @@ machine (both players share that noise):
 
 | match | games | Elo | 95% interval |
 | --- | ---: | ---: | --- |
-| default set against no techniques | 360 | +159 | +130 to +190 |
+| default set against no techniques (check extension on in both), busy machine | 360 | +159 | +130 to +190 |
+| default set against no techniques and no extension, quieter machine | 768 | +213 | +192 to +236 |
 | default set against all techniques, first block of seeds | 774 | -22 | -38 to -6 |
 | default set against all techniques, second block | 774 | -2 | -18 to +14 |
 | default set against all techniques, third block | 774 | +16 | 0 to +32 |
@@ -100,10 +101,13 @@ The first block alone would have argued for switching razoring and internal
 iterative reduction back on; two further blocks of fresh games did not repeat
 it, so the pooled result is a tie and the two stay off. Differences of this
 size between nearby configurations are not resolvable with this many games.
-Under a time limit the gain from the whole set against none is +159 rather
-than +253. The likely reason is that the pruning rules call the static
-evaluation at interior nodes, which a node budget does not charge for; that
-explanation was not measured separately.
+The gain over no techniques at 50 ms is smaller than under a node budget
+(+253), and the two time-limited rows are not comparable with each other: the
+second used a baseline without the check extension (worth about +11 itself) and
+ran on a quieter machine. The likely reason for the shortfall against the node
+budget is that the pruning rules call the static evaluation at interior nodes,
+which a node budget does not charge for; that explanation was not measured
+separately.
 
 ## The techniques
 
