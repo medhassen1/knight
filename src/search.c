@@ -38,7 +38,7 @@ static SearchState S;
 static volatile bool stop_requested;
 static unsigned features = SF_DEFAULT;
 
-static const char *feature_names[SF_COUNT] = {"pvs", "nmp", "lmr", "asp", "hist", "see", "fut", "rfp", "razor", "delta", "iir"};
+static const char *feature_names[SF_COUNT] = {"pvs", "nmp", "lmr", "asp", "hist", "see", "fut", "rfp", "razor", "delta", "iir", "ext"};
 
 void search_set_features(unsigned enabled) { features = enabled & SF_ALL; }
 unsigned search_features(void) { return features; }
@@ -251,7 +251,7 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
     if (ply >= MAX_PLY - 1) return evaluate(p);
 
     bool check = in_check(p);
-    if (check && ply < 2 * S.root_depth + 4) depth++; /* the cap keeps long check sequences finite */
+    if ((features & SF_EXT) && check && ply < 2 * S.root_depth + 4) depth++; /* the cap keeps long check sequences finite */
     if (depth <= 0) return quiesce(p, alpha, beta, ply);
 
     S.nodes++;

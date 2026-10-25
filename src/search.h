@@ -9,7 +9,8 @@
 
 /* Search techniques that can be switched off one by one, so a match can
  * measure what each is worth. With every bit clear the search is plain
- * alpha-beta with a transposition table, MVV-LVA ordering and killer moves. */
+ * alpha-beta with a transposition table, MVV-LVA ordering and killer moves,
+ * and no extensions. */
 enum {
     SF_PVS = 1u << 0,   /* principal variation search: zero-window scouts after the first move */
     SF_NMP = 1u << 1,   /* null-move pruning */
@@ -21,9 +22,10 @@ enum {
     SF_RFP = 1u << 7,   /* reverse futility (static null move) pruning */
     SF_RAZOR = 1u << 8, /* razoring: drop into quiescence when far below alpha */
     SF_DELTA = 1u << 9, /* delta pruning in quiescence */
-    SF_IIR = 1u << 10   /* internal iterative reduction when there is no hash move */
+    SF_IIR = 1u << 10,  /* internal iterative reduction when there is no hash move */
+    SF_EXT = 1u << 11   /* extend the search by a ply when the side to move is in check */
 };
-#define SF_COUNT 11
+#define SF_COUNT 12
 #define SF_ALL ((1u << SF_COUNT) - 1)
 /* What a normal game uses. Razoring and internal iterative reduction are left out:
  * removing either changed the match score by +2 Elo (95% interval about +-16),
