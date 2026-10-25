@@ -28,12 +28,19 @@ push.
 - [x] Lazy evaluation in quiescence and hardware popcount
 
 ## Day 3: a stronger search
-- [ ] Null-move pruning
-- [ ] Late move reductions
-- [ ] Aspiration windows
-- [ ] History heuristic and counter moves
-- [ ] Static exchange evaluation for capture ordering
-- [ ] Principal variation search
+- [x] Principal variation search
+- [x] Null-move pruning
+- [x] Late move reductions
+- [x] Aspiration windows
+- [x] History heuristic and counter moves
+- [x] Static exchange evaluation for capture ordering and quiescence pruning
+- [x] Futility, reverse futility and delta pruning
+- [x] Razoring and internal iterative reduction (implemented, measured neutral, off by default)
+- [x] Bucketed transposition table with ageing
+- [x] Repetition below the root, capped check extensions, mate-distance pruning
+- [x] UCI: `seldepth`, `hashfull`, `go mate`, `go searchmoves`, `Threads` and `Clear Hash`
+- [x] Every technique switchable; ablation matches for each (`docs/SEARCH.md`)
+- [x] Search tests against an exhaustive mate oracle, benchmark fingerprint, Win At Chess suite
 
 ## Day 4: playing real games
 - [ ] Time management using increment, moves to go and search stability
