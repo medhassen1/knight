@@ -1,0 +1,11 @@
+# Forced mates in two and three moves in sparse positions. Every `bm` list is
+# complete: a program searched the whole tree and listed every first move that
+# forces mate in that many moves, so any other move fails the test.
+3k4/8/8/8/8/5Q2/8/R6K w - - bm Ra7 Qb7 Qf7; id "mate in 2 #1";
+8/8/6R1/7k/8/8/4R3/6K1 w - - bm Reg2 Rg8; id "mate in 2 #2";
+5k2/NN6/4K3/8/8/8/8/1R6 w - - bm Rg1; id "mate in 2 #3";
+8/3P4/8/8/8/5K2/4R3/k7 w - - bm d8=Q d8=R; id "mate in 2 #4";
+6k1/8/8/6K1/8/7R/8/8 w - - bm Kf6; id "mate in 2 #5";
+8/N2Q4/1k6/8/K7/8/8/8 w - - bm Nb5 Kb4; id "mate in 3 #1";
+8/7k/5Q2/5p2/K6B/8/8/8 w - - bm Be1 Bf2 Bg5; id "mate in 3 #2";
+8/1Q6/3R4/7K/8/8/2k5/8 w - - bm Qf3 Qc7+ Qc8+; id "mate in 3 #3";
