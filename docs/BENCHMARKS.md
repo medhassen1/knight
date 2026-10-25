@@ -33,7 +33,7 @@ What changed against day 2:
   position at interior nodes (for the pruning rules), orders captures with the
   exchange evaluation and keeps history tables. Speed fell from about 5.6 to
   2.0 million nodes per second. This is why the strength gain is smaller under
-  a time limit (+159 Elo) than under a node limit (+253 Elo); see
+  a time limit (+159 to +213 Elo) than under a node limit (+253 Elo); see
   `docs/SEARCH.md`. A profile at depth 10 puts about 30% of the time in the
   full evaluation (one call per interior node), 15% in transposition table
   probes, 12% in the exchange evaluation and the rest in move generation and

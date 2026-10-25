@@ -12,7 +12,7 @@
   `knight bench --features LIST`, `knight match --a-features LIST --b-features LIST`.
 - Measured with node-limited matches (774 games per row): the default set beats
   the search without any technique by +253 Elo [+230, +278]; at 50 ms per move
-  it is +159 [+130, +190]. Razoring and internal iterative reduction measured
+  it is +213 [+192, +236] (768 games; an earlier busy-machine run gave +159). Razoring and internal iterative reduction measured
   +2 Elo each and are off by default.
 - Transposition table: four-entry buckets, ageing, value-based replacement,
   `hashfull`.
