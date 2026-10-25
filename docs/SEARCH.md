@@ -52,6 +52,10 @@ technique saves, not how well it plays.
 | **default set** against none | | +253 | +230 to +278 | |
 | default set against all of them | | +7 | -9 to +23 | |
 
+Every row except the extension row was measured while the check extension was
+still always on, so "none" in those rows means "none except the check
+extension". `--features none` today also removes the extension.
+
 How to read this:
 
 - **Four techniques are clearly worth having**: PVS, history, LMR and SEE each
