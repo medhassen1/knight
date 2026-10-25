@@ -91,8 +91,9 @@ iterative reduction back on; two further blocks of fresh games did not repeat
 it, so the pooled result is a tie and the two stay off. Differences of this
 size between nearby configurations are not resolvable with this many games.
 Under a time limit the gain from the whole set against none is +159 rather
-than +253 because the pruning rules cost evaluation calls that a node budget
-does not charge for.
+than +253. The likely reason is that the pruning rules call the static
+evaluation at interior nodes, which a node budget does not charge for; that
+explanation was not measured separately.
 
 ## The techniques
 
