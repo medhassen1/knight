@@ -368,7 +368,7 @@ static void test_bench_signature_matches_the_recorded_value(void) {
     CHECK_EQ_U64(bench_nodes(5), 30906);
     CHECK_EQ_U64(bench_nodes(6), 63201);
     search_set_features(0);
-    CHECK_EQ_U64(bench_nodes(5), 513715);
+    CHECK_EQ_U64(bench_nodes(5), 366389); /* no extensions: this was 513715 before the check extension became switchable */
     search_set_features(saved);
 }
 
