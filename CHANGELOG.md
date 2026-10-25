@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Day 3: search
+- Principal variation search, late move reductions, null-move pruning,
+  aspiration windows, history and counter-move ordering, static exchange
+  evaluation (for ordering and for skipping losing captures in quiescence),
+  futility, reverse futility and delta pruning, razoring and internal iterative
+  reduction. `docs/SEARCH.md` gives the parameters and a measured value for
+  each. Every technique is a bit in `search.h` and can be switched off:
+  `knight bench --features LIST`, `knight match --a-features LIST --b-features LIST`.
+- Measured with node-limited matches (774 games per row): the default set beats
+  the search without any technique by +253 Elo [+230, +278]; at 50 ms per move
+  it is +159 [+130, +190]. Razoring and internal iterative reduction measured
+  +2 Elo each and are off by default.
+- Transposition table: four-entry buckets, ageing, value-based replacement,
+  `hashfull`.
+- Repetition below the root counts as a draw at once; positions from before the
+  root need two earlier occurrences. Null moves cannot see across repetition.
+- The check extension is capped (`ply < 2 * depth + 4`) and switchable.
+- UCI: `info seldepth` and `hashfull`, `go mate N`, `go searchmoves ...`, the
+  `Threads` option (accepted, ignored) and `Clear Hash`.
+- `knight bench` takes `--features`; `scripts/match_par.sh` and
+  `scripts/ablate.sh` run matches in parallel and measure each technique.
+- Tests: exchange evaluation, null moves, table buckets and ageing, and for every
+  configuration legality, determinism, node limits and mate scores checked
+  against an exhaustive mate-in-N proof; a pinned benchmark fingerprint; recalled
+  Win At Chess positions; a long self-play legality check.
+- Behaviour changes: `--features none` now also removes check extensions, so its
+  node counts differ from the day-2 search. Per-node cost rose from about 5.6 to
+  2.0 million nodes per second (`docs/BENCHMARKS.md`).
+
 ### Day 2: evaluation
 - Tapered evaluation with mobility, pawn structure (pawn hash table), passed
   pawns with king proximity, king safety, bishop pair, rook files, outposts,
