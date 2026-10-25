@@ -148,8 +148,10 @@ is why `stop` works without threads.
   parsing, and for every search configuration: legality of the chosen move,
   determinism, the node limit, `searchmoves`, `go mate`, and that mate scores are
   sound and complete against an exhaustive mate-in-N proof on random sparse positions.
-- `tests/test_epd.h` and `tests/epd/tactics.epd`: EPD parsing and a hand-made
-  tactics suite that the CLI test requires to be solved completely.
+- `tests/test_epd.h` and `tests/epd/*.epd`: EPD parsing; a hand-made tactics suite,
+  seven recalled Win At Chess positions, and eight forced mates whose complete
+  answer sets were proven by exhaustive search. The CLI test requires all of
+  them to be solved.
 - `tests/cli_test.sh`: perft, divide, eval, bench determinism, epd, match,
   error codes.
 - `make debug` runs all of the above under AddressSanitizer and UBSan.
