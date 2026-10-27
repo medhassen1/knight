@@ -10,6 +10,7 @@
 #include "test_features.h"
 #include "test_time.h"
 #include "test_book.h"
+#include "test_sprt.h"
 
 int main(void) {
     engine_init();
@@ -126,6 +127,14 @@ int main(void) {
     RUN(test_book_never_returns_illegal_moves);
     RUN(test_bundled_book_matches_its_source);
     RUN(test_bundled_book_lines_are_all_playable);
+
+    RUN(test_sprt_expected_score);
+    RUN(test_sprt_bounds_for_standard_error_rates);
+    RUN(test_sprt_llr_signs_and_symmetry);
+    RUN(test_sprt_degenerate_inputs);
+    RUN(test_sprt_verdicts);
+    RUN(test_sprt_config_validation);
+    RUN(test_sprt_error_rates_in_simulation);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
