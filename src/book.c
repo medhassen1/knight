@@ -171,9 +171,15 @@ bool book_find_default(const char *requested, char *out, size_t out_len) {
     } else {
         exe[0] = 0;
     }
-    char candidates[4][600];
+    /* A file named explicitly is the only candidate: silently playing a different
+     * book than the one asked for would be worse than reporting that it is missing. */
+    if (requested && requested[0] && strcmp(requested, "<default>") != 0) {
+        if (access(requested, R_OK) != 0) return false;
+        snprintf(out, out_len, "%s", requested);
+        return true;
+    }
+    char candidates[3][600];
     int nc = 0;
-    if (requested && requested[0] && strcmp(requested, "<default>") != 0) snprintf(candidates[nc++], sizeof candidates[0], "%s", requested);
     snprintf(candidates[nc++], sizeof candidates[0], "book/knight.kbk");
     if (exe[0]) {
         snprintf(candidates[nc++], sizeof candidates[0], "%s/book/knight.kbk", exe);

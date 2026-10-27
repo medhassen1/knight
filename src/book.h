@@ -48,8 +48,9 @@ Move book_pick(const Book *b, Position *p, uint64_t *rng);
 /* xorshift64* step; never returns 0 state. Seed 0 is mapped to a fixed value. */
 uint64_t book_rng_next(uint64_t *state);
 
-/* Where to look for the default book: the file given, else ./book/knight.kbk,
- * else next to the executable. Returns false if none exists. */
+/* Locate a book file. A name other than "<default>" must exist as given.
+ * Otherwise look for ./book/knight.kbk, then book/knight.kbk next to the
+ * executable. Returns false if none exists. */
 bool book_find_default(const char *requested, char *out, size_t out_len);
 
 /* Build a book from text games and write it to out_path.
