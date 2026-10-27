@@ -69,8 +69,8 @@ long timeman_scaled_soft(const TimeBudget *b, const TimeFeedback *f) {
 
 bool timeman_should_stop(const TimeBudget *b, const TimeFeedback *f, long elapsed_ms) {
     if (b->hard_ms == 0) return false;
-    if (b->fixed) return elapsed_ms * 2 > b->soft_ms; /* the next iteration would not finish */
     if (f->legal_moves == 1) return true;             /* a forced move needs no thought */
+    if (b->fixed) return elapsed_ms * 2 > b->soft_ms; /* the next iteration would not finish */
     long soft = timeman_scaled_soft(b, f);
     /* An iteration costs about twice the last one, so starting a new one with
      * more than ~55% of the soft limit spent would likely be cut off. */
