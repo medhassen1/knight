@@ -8,6 +8,7 @@
 #include "test_epd.h"
 #include "test_see.h"
 #include "test_features.h"
+#include "test_time.h"
 
 int main(void) {
     engine_init();
@@ -99,6 +100,19 @@ int main(void) {
     RUN(test_bench_signature_matches_the_recorded_value);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
+
+    RUN(test_time_no_clock_means_no_limit);
+    RUN(test_time_movetime_is_fixed_and_leaves_overhead);
+    RUN(test_time_hard_limit_never_exceeds_the_clock);
+    RUN(test_time_budget_grows_with_clock_and_increment);
+    RUN(test_time_panic_mode_thinks_quickly);
+    RUN(test_time_soft_limit_responds_to_feedback);
+    RUN(test_time_stop_rules);
+    RUN(test_time_simulated_clock_never_flags);
+    RUN(test_time_real_search_respects_its_clock);
+    RUN(test_time_forced_move_is_instant);
+    RUN(test_ponderhit_turns_a_ponder_search_into_a_timed_one);
+    RUN(test_ponder_search_can_be_stopped);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
