@@ -30,6 +30,7 @@ test: knight tests/run_tests
 	sh tests/uci_session.sh ./knight
 	sh tests/cli_test.sh ./knight
 	sh tests/uci_robust.sh ./knight
+	sh tests/uci_book.sh ./knight
 
 debug:
 	$(MAKE) clean
