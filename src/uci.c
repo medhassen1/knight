@@ -147,7 +147,7 @@ static void cmd_go(Position *p, char *args) {
     memset(&lim, 0, sizeof lim);
     lim.overhead = opt_move_overhead;
     long wtime = 0, btime = 0, winc = 0, binc = 0;
-    bool have_w = false, have_b = false;
+    bool have_w = false, have_b = false, bad = false;
     char *tok = next_token(&args);
     while (tok) {
         if (strcmp(tok, "infinite") == 0) {
@@ -165,11 +165,15 @@ static void cmd_go(Position *p, char *args) {
             }
         } else {
             char *val = next_token(&args);
-            if (!val) break;
+            if (!val) {
+                bad = true;
+                break;
+            }
             long v;
             if (!parse_long(val, &v)) {
                 /* "go depth abc": ignore the pair, keep reading. */
                 printf("info string ignoring %s %s\n", tok, val);
+                bad = true;
                 tok = next_token(&args);
                 continue;
             }
@@ -191,6 +195,14 @@ static void cmd_go(Position *p, char *args) {
     lim.time_left = p->side == WHITE ? wtime : btime;
     if (have_clock && lim.time_left < 1) lim.time_left = 1;
     lim.inc = p->side == WHITE ? winc : binc;
+
+    /* "go" alone means search until stopped, but a go command whose limits were
+     * all malformed is a mistake, not a request to run forever. */
+    bool limited = lim.depth || lim.movetime || lim.time_left || lim.max_nodes || lim.mate || lim.infinite || lim.ponder;
+    if (bad && !limited) {
+        printf("info string malformed go command; searching for one second\n");
+        lim.movetime = 1000;
+    }
 
     SearchResult r = search_run(p, &lim, true);
     char mv[8];
