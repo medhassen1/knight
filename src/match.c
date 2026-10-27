@@ -18,6 +18,8 @@ MatchConfig match_default_config(void) {
     MatchConfig cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.a_feat = cfg.b_feat = SF_DEFAULT;
+    eval_weights_default(&cfg.a_weights);
+    eval_weights_default(&cfg.b_weights);
     cfg.a = EVAL_FULL;
     cfg.b = EVAL_CLASSIC;
     cfg.games = 48;
@@ -100,6 +102,7 @@ static GameOutcome play_game_inner(const Position *start, bool a_is_white, const
         bool a_to_move = (pos.side == WHITE) == a_is_white;
         eval_set_mode(a_to_move ? cfg->a : cfg->b);
         eval_set_disabled_terms(a_to_move ? cfg->a_off : cfg->b_off);
+        eval_set_weights(a_to_move ? &cfg->a_weights : &cfg->b_weights);
         unsigned saved_features = search_features();
         search_set_features(a_to_move ? cfg->a_feat : cfg->b_feat);
         /* The two players use different evaluations, so scores one stored must
@@ -114,6 +117,9 @@ static GameOutcome play_game_inner(const Position *start, bool a_is_white, const
         SearchResult r = search_run(&pos, &lim, false);
         eval_set_mode(EVAL_FULL);
         eval_set_disabled_terms(0);
+        EvalWeights restore;
+        eval_weights_default(&restore);
+        eval_set_weights(&restore);
         search_set_features(saved_features);
         if (moves_out) {
             char san[16];
@@ -372,6 +378,14 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
         fprintf(out, "%s without:", side ? "B" : "A");
         for (int k = 0; k <= TERM_COUNT; k++)
             if (off & (1u << k)) fprintf(out, " %s", k == TERM_COUNT ? "scale" : eval_term_short_name(k));
+        fprintf(out, "\n");
+    }
+    for (int side = 0; side < 2; side++) {
+        const EvalWeights *w = side ? &cfg->b_weights : &cfg->a_weights;
+        if (eval_weights_are_default(w)) continue;
+        fprintf(out, "%s evaluation weights:", side ? "B" : "A");
+        for (int k = 0; k < TERM_COUNT; k++)
+            if (w->mg[k] != 100 || w->eg[k] != 100) fprintf(out, " %s %d/%d", eval_term_short_name(k), w->mg[k], w->eg[k]);
         fprintf(out, "\n");
     }
     for (int side = 0; side < 2; side++) {

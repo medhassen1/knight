@@ -30,6 +30,7 @@ static void usage(void) {
            "      --a full|classic  --b full|classic  --moves\n"
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
+           "      --a-weights FILE  --b-weights FILE   per-term evaluation weights (from `knight tune`)\n"
            "      --concurrency N   play N games at once in worker processes\n"
            "      --pgn FILE        write every game as PGN\n"
            "      --sprt ELO0 ELO1 [--alpha A] [--beta B] [--sprt-min-games N]   stop when the SPRT decides\n"
@@ -112,6 +113,12 @@ static int cmd_match(int argc, char **argv) {
         } else if (strcmp(a, "--a-off") == 0 || strcmp(a, "--b-off") == 0) {
             if (!parse_term_list(v, strcmp(a, "--a-off") == 0 ? &cfg.a_off : &cfg.b_off)) {
                 fprintf(stderr, "error: unknown evaluation term in '%s'\n", v);
+                return 2;
+            }
+        } else if (strcmp(a, "--a-weights") == 0 || strcmp(a, "--b-weights") == 0) {
+            char werr[200];
+            if (!eval_weights_load(v, strcmp(a, "--a-weights") == 0 ? &cfg.a_weights : &cfg.b_weights, werr, sizeof werr)) {
+                fprintf(stderr, "error: %s\n", werr);
                 return 2;
             }
         } else if (strcmp(a, "--a-features") == 0 || strcmp(a, "--b-features") == 0) {
