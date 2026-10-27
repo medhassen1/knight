@@ -55,27 +55,27 @@ int pgn_format(const PgnGame *g, char *buf, size_t n) {
         size_t tl = strlen(tok);
         /* wrap before the token if it would pass column 80 */
         if (len - line_start + 1 + tl > 80) {
-            if (len + 1 >= n) return -1;
+            if (len + 1 > n) return -1;
             buf[len++] = '\n';
             line_start = len;
         } else if (len > line_start) {
-            if (len + 1 >= n) return -1;
+            if (len + 1 > n) return -1;
             buf[len++] = ' ';
         }
-        if (len + tl + 1 >= n) return -1;
+        if (len + tl > n) return -1;
         memcpy(buf + len, tok, tl);
         len += tl;
     }
     const char *res = g->result[0] ? g->result : "*";
     size_t rl = strlen(res);
     if (len - line_start + 1 + rl > 80 && len > line_start) {
-        if (len + 1 >= n) return -1;
+        if (len + 1 > n) return -1;
         buf[len++] = '\n';
     } else if (len > line_start) {
-        if (len + 1 >= n) return -1;
+        if (len + 1 > n) return -1;
         buf[len++] = ' ';
     }
-    if (len + rl + 3 >= n) return -1;
+    if (len + rl + 3 > n) return -1; /* result, two newlines and the NUL */
     memcpy(buf + len, res, rl);
     len += rl;
     buf[len++] = '\n';
