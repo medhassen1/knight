@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bench.h"
+#include "book.h"
 #include "epd.h"
 #include "eval.h"
 #include "match.h"
@@ -27,6 +28,7 @@ static void usage(void) {
            "      --a full|classic  --b full|classic  --moves\n"
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
+           "  knight book build|probe|info ...   build and inspect opening books\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
 }
@@ -197,6 +199,10 @@ int main(int argc, char **argv) {
         return rc;
     } else if (strcmp(cmd, "match") == 0) {
         int rc = cmd_match(argc, argv);
+        tt_free();
+        return rc;
+    } else if (strcmp(cmd, "book") == 0) {
+        int rc = book_command(argc, argv);
         tt_free();
         return rc;
     } else if (strcmp(cmd, "eval") == 0) {

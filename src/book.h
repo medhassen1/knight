@@ -72,4 +72,8 @@ typedef struct {
 
 int book_build(const char *in_path, const char *out_path, int max_plies, int min_count, BookBuildStats *stats, char *err, size_t err_len);
 
+/* The `knight book` command: build, probe and info subcommands. argv[0] is
+ * "knight", argv[1] is "book". Returns the process exit status. */
+int book_command(int argc, char **argv);
+
 #endif
