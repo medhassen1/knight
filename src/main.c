@@ -11,6 +11,7 @@
 #include "perft.h"
 #include "position.h"
 #include "tt.h"
+#include "tune.h"
 #include "uci.h"
 #include "util.h"
 
@@ -36,6 +37,7 @@ static void usage(void) {
            "  knight datagen --out FILE [--games N] [--nodes N] [--seed S] [--concurrency N]\n"
            "                              self-play games written as labelled positions for tuning\n"
            "      --random-plies N  --skip-plies N  --keep-one-in K  --max-plies N\n"
+           "  knight tune DATA [--out FILE] [--holdout PERCENT] [--terms LIST]   fit evaluation term weights\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
 }
@@ -285,6 +287,10 @@ int main(int argc, char **argv) {
         return rc;
     } else if (strcmp(cmd, "datagen") == 0) {
         int rc = cmd_datagen(argc, argv);
+        tt_free();
+        return rc;
+    } else if (strcmp(cmd, "tune") == 0) {
+        int rc = tune_command(argc, argv);
         tt_free();
         return rc;
     } else if (strcmp(cmd, "book") == 0) {

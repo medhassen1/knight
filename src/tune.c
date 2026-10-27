@@ -212,3 +212,82 @@ bool tune_run(const TuneSet *set, const TuneConfig *cfg, TuneResult *out) {
     free(hold);
     return true;
 }
+
+static void tune_usage(void) {
+    fprintf(stderr,
+            "usage: knight tune DATA [--out FILE] [--max-positions N] [--holdout PERCENT] [--terms LIST]\n"
+            "  DATA is a file written by `knight datagen`. The tuned weights are written to FILE\n"
+            "  (default: print only). LIST is a comma separated set of terms to tune, e.g.\n"
+            "  mobility,king,passers; the default is every term.\n");
+}
+
+int tune_command(int argc, char **argv) {
+    if (argc < 3) {
+        tune_usage();
+        return 2;
+    }
+    const char *data = argv[2], *out_path = NULL;
+    long max_positions = 0;
+    TuneConfig cfg = tune_default_config();
+    for (int i = 3; i < argc; i += 2) {
+        if (i + 1 >= argc) {
+            fprintf(stderr, "error: %s needs a value\n", argv[i]);
+            return 2;
+        }
+        if (strcmp(argv[i], "--out") == 0) out_path = argv[i + 1];
+        else if (strcmp(argv[i], "--max-positions") == 0) max_positions = atol(argv[i + 1]);
+        else if (strcmp(argv[i], "--holdout") == 0) cfg.holdout_percent = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--terms") == 0) {
+            char buf[256];
+            snprintf(buf, sizeof buf, "%s", argv[i + 1]);
+            cfg.term_mask = 0;
+            for (char *tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                int t = eval_term_from_name(tok);
+                if (t < 0 || t >= TERM_COUNT) {
+                    fprintf(stderr, "error: unknown evaluation term '%s'\n", tok);
+                    return 2;
+                }
+                cfg.term_mask |= 1u << t;
+            }
+        } else {
+            fprintf(stderr, "error: unknown option %s\n", argv[i]);
+            return 2;
+        }
+    }
+    TuneSet set = {NULL, 0};
+    long skipped = 0;
+    char err[200] = "";
+    if (!tune_load(data, max_positions, &set, &skipped, err, sizeof err)) {
+        fprintf(stderr, "error: %s\n", err);
+        return 1;
+    }
+    printf("loaded %ld positions from %s", set.n, data);
+    if (skipped) printf(" (%ld lines skipped)", skipped);
+    printf("\n");
+    TuneResult r;
+    if (!tune_run(&set, &cfg, &r)) {
+        fprintf(stderr, "error: need at least 100 positions to tune\n");
+        tune_free(&set);
+        return 1;
+    }
+    printf("K = %.5f, %ld training and %ld held-out positions, %d error evaluations\n\n", r.k, r.train_n, r.hold_n, r.evaluations);
+    printf("%-12s %9s %9s\n", "term", "middle", "end");
+    for (int t = 0; t < TERM_COUNT; t++) {
+        bool changed = r.weights.mg[t] != 100 || r.weights.eg[t] != 100;
+        printf("%-12s %8d%% %8d%%%s\n", eval_term_short_name(t), r.weights.mg[t], r.weights.eg[t], changed ? "  *" : "");
+    }
+    printf("\ntraining error  %.6f -> %.6f  (%+.2f%%)\n", r.train_before, r.train_after, 100.0 * (r.train_after - r.train_before) / r.train_before);
+    printf("held-out error  %.6f -> %.6f  (%+.2f%%)\n", r.hold_before, r.hold_after, 100.0 * (r.hold_after - r.hold_before) / r.hold_before);
+    int rc = 0;
+    if (out_path) {
+        char comment[160];
+        snprintf(comment, sizeof comment, "tuned on %ld positions from %s; held-out error %.6f -> %.6f", set.n, data, r.hold_before, r.hold_after);
+        if (eval_weights_save(out_path, &r.weights, comment)) printf("weights written to %s\n", out_path);
+        else {
+            fprintf(stderr, "error: cannot write %s\n", out_path);
+            rc = 1;
+        }
+    }
+    tune_free(&set);
+    return rc;
+}
