@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "book.h"
 #include "eval.h"
 #include "movegen.h"
 #include "notation.h"
@@ -13,11 +14,31 @@
 #include "timeman.h"
 #include "tt.h"
 #include "uci.h"
+#include "util.h"
 
 #define DEFAULT_HASH_MB 16
 
 static long opt_move_overhead = DEFAULT_MOVE_OVERHEAD;
 static bool opt_ponder;
+static bool opt_ownbook;
+static char opt_bookfile[256] = "<default>";
+static Book *book;
+static uint64_t book_rng;
+
+/* (Re)load the book after OwnBook or BookFile changes. */
+static void book_reload(void) {
+    book_free(book);
+    book = NULL;
+    if (!opt_ownbook) return;
+    char path[700], err[200];
+    if (!book_find_default(opt_bookfile, path, sizeof path)) {
+        printf("info string no opening book found (looked for %s)\n", opt_bookfile);
+        return;
+    }
+    book = book_load(path, err, sizeof err);
+    if (!book) printf("info string %s\n", err);
+    else printf("info string opening book %s: %zu entries\n", path, book_size(book));
+}
 
 /* Input is read through our own buffer so that a running search can poll for
  * "stop" without losing lines that arrive while it works. */
@@ -204,6 +225,20 @@ static void cmd_go(Position *p, char *args) {
         lim.movetime = 1000;
     }
 
+    if (book && !lim.infinite && !lim.ponder && lim.n_searchmoves == 0) {
+        if (book_rng == 0) book_rng = (uint64_t)now_ms() | 1;
+        Move bm = book_pick(book, p, &book_rng);
+        if (bm != MOVE_NONE) {
+            char san[16], uci[8];
+            move_to_san(p, bm, san);
+            move_to_uci(bm, uci);
+            printf("info string book move %s\n", san);
+            printf("bestmove %s\n", uci);
+            fflush(stdout);
+            return;
+        }
+    }
+
     SearchResult r = search_run(p, &lim, true);
     char mv[8];
     move_to_uci(r.best, mv);
@@ -246,6 +281,21 @@ static void cmd_setoption(char *args) {
         opt_ponder = strcmp(value, "true") == 0;
         return;
     }
+    if (strcmp(name, "OwnBook") == 0 && value) {
+        opt_ownbook = strcmp(value, "true") == 0;
+        book_reload();
+        return;
+    }
+    if (strcmp(name, "BookFile") == 0 && value) {
+        snprintf(opt_bookfile, sizeof opt_bookfile, "%s", value);
+        book_reload();
+        return;
+    }
+    if (strcmp(name, "Book Seed") == 0 && value) {
+        long seed;
+        if (parse_long(value, &seed)) book_rng = seed > 0 ? (uint64_t)seed : 0;
+        return;
+    }
     if (strcmp(name, "Hash") == 0 && value) {
         long mb = 0;
         if (!parse_long(value, &mb)) return;
@@ -266,6 +316,9 @@ static void handle_line(Position *p, char *line) {
         printf("option name Clear Hash type button\n");
         printf("option name Move Overhead type spin default %d min 0 max 5000\n", DEFAULT_MOVE_OVERHEAD);
         printf("option name Ponder type check default false\n");
+        printf("option name OwnBook type check default false\n");
+        printf("option name BookFile type string default <default>\n");
+        printf("option name Book Seed type spin default 0 min 0 max 2147483647\n");
         printf("uciok\n");
     } else if (strcmp(cmd, "isready") == 0) {
         printf("readyok\n");
