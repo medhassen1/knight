@@ -11,6 +11,7 @@
 #include "test_time.h"
 #include "test_book.h"
 #include "test_sprt.h"
+#include "test_pgn.h"
 
 int main(void) {
     engine_init();
@@ -135,6 +136,13 @@ int main(void) {
     RUN(test_sprt_verdicts);
     RUN(test_sprt_config_validation);
     RUN(test_sprt_error_rates_in_simulation);
+
+    RUN(test_pgn_formats_tags_and_movetext);
+    RUN(test_pgn_round_trips_through_the_parser);
+    RUN(test_pgn_wraps_lines_at_80_columns);
+    RUN(test_pgn_buffer_too_small_is_reported);
+    RUN(test_pgn_empty_and_unfinished_games);
+    RUN(test_pgn_parser_rejects_illegal_moves);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
