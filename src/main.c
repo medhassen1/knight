@@ -28,6 +28,9 @@ static void usage(void) {
            "      --a full|classic  --b full|classic  --moves\n"
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
+           "      --concurrency N   play N games at once in worker processes\n"
+           "      --pgn FILE        write every game as PGN\n"
+           "      --sprt ELO0 ELO1 [--alpha A] [--beta B]   stop when the SPRT decides\n"
            "  knight book build|probe|info ...   build and inspect opening books\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
@@ -80,6 +83,24 @@ static int cmd_match(int argc, char **argv) {
             cfg.seed = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--plies") == 0) {
             cfg.max_plies = atoi(v);
+        } else if (strcmp(a, "--concurrency") == 0) {
+            cfg.concurrency = atoi(v);
+        } else if (strcmp(a, "--pgn") == 0) {
+            cfg.pgn_path = v;
+        } else if (strcmp(a, "--sprt") == 0) {
+            /* --sprt ELO0 ELO1 */
+            if (i + 2 >= argc) {
+                fprintf(stderr, "error: --sprt needs two Elo values\n");
+                return 2;
+            }
+            cfg.use_sprt = true;
+            cfg.sprt.elo0 = atof(argv[i + 1]);
+            cfg.sprt.elo1 = atof(argv[i + 2]);
+            i++;
+        } else if (strcmp(a, "--alpha") == 0) {
+            cfg.sprt.alpha = atof(v);
+        } else if (strcmp(a, "--beta") == 0) {
+            cfg.sprt.beta = atof(v);
         } else if (strcmp(a, "--a-off") == 0 || strcmp(a, "--b-off") == 0) {
             if (!parse_term_list(v, strcmp(a, "--a-off") == 0 ? &cfg.a_off : &cfg.b_off)) {
                 fprintf(stderr, "error: unknown evaluation term in '%s'\n", v);
@@ -100,6 +121,25 @@ static int cmd_match(int argc, char **argv) {
             return 2;
         }
         if (strcmp(a, "--moves") != 0) i++;
+    }
+    if (cfg.concurrency < 1 || cfg.concurrency > 64) {
+        fprintf(stderr, "error: --concurrency must be between 1 and 64\n");
+        return 2;
+    }
+    if (cfg.print_moves && cfg.concurrency > 1) {
+        fprintf(stderr, "error: --moves needs --concurrency 1; use --pgn to keep the games\n");
+        return 2;
+    }
+    if (cfg.max_plies > PGN_MAX_MOVES) {
+        fprintf(stderr, "error: --plies is limited to %d\n", PGN_MAX_MOVES);
+        return 2;
+    }
+    if (cfg.use_sprt) {
+        const char *why;
+        if (!sprt_validate(&cfg.sprt, &why)) {
+            fprintf(stderr, "error: %s\n", why);
+            return 2;
+        }
     }
     if (cfg.games < 1 || cfg.max_plies < 2 || (!cfg.depth && !cfg.nodes && !cfg.movetime)) {
         fprintf(stderr, "error: need at least one game and a depth, node or time limit\n");
