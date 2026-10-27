@@ -4,6 +4,7 @@
 
 #include "bench.h"
 #include "book.h"
+#include "datagen.h"
 #include "epd.h"
 #include "eval.h"
 #include "match.h"
@@ -32,6 +33,9 @@ static void usage(void) {
            "      --pgn FILE        write every game as PGN\n"
            "      --sprt ELO0 ELO1 [--alpha A] [--beta B] [--sprt-min-games N]   stop when the SPRT decides\n"
            "  knight book build|probe|info ...   build and inspect opening books\n"
+           "  knight datagen --out FILE [--games N] [--nodes N] [--seed S] [--concurrency N]\n"
+           "                              self-play games written as labelled positions for tuning\n"
+           "      --random-plies N  --skip-plies N  --keep-one-in K  --max-plies N\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
 }
@@ -151,6 +155,42 @@ static int cmd_match(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_datagen(int argc, char **argv) {
+    DatagenConfig cfg = datagen_default_config();
+    const char *out = NULL;
+    for (int i = 2; i < argc; i++) {
+        const char *a = argv[i];
+        const char *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!v) {
+            fprintf(stderr, "error: %s needs a value\n", a);
+            return 2;
+        }
+        if (strcmp(a, "--games") == 0) cfg.games = atoi(v);
+        else if (strcmp(a, "--nodes") == 0) cfg.nodes = strtoull(v, NULL, 10);
+        else if (strcmp(a, "--seed") == 0) cfg.seed = strtoull(v, NULL, 10);
+        else if (strcmp(a, "--random-plies") == 0) cfg.random_plies = atoi(v);
+        else if (strcmp(a, "--skip-plies") == 0) cfg.skip_plies = atoi(v);
+        else if (strcmp(a, "--keep-one-in") == 0) cfg.keep_one_in = atoi(v);
+        else if (strcmp(a, "--max-plies") == 0) cfg.max_plies = atoi(v);
+        else if (strcmp(a, "--concurrency") == 0) cfg.concurrency = atoi(v);
+        else if (strcmp(a, "--out") == 0) out = v;
+        else {
+            fprintf(stderr, "error: unknown option %s\n", a);
+            return 2;
+        }
+        i++;
+    }
+    if (!out || cfg.games < 1 || cfg.nodes < 1 || cfg.keep_one_in < 1 || cfg.max_plies < 20 || cfg.concurrency < 1) {
+        fprintf(stderr, "error: datagen needs --out FILE and sensible --games, --nodes, --keep-one-in, --max-plies and --concurrency values\n");
+        return 2;
+    }
+    DatagenStats st;
+    if (!datagen_run(&cfg, out, &st)) return 1;
+    printf("%d games (%d white wins, %d draws, %d black wins), %ld positions written to %s\n", st.games, st.white_wins, st.draws, st.black_wins,
+           st.positions, out);
+    return 0;
+}
+
 static int cmd_epd(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "error: epd needs a file\n");
@@ -241,6 +281,10 @@ int main(int argc, char **argv) {
         return rc;
     } else if (strcmp(cmd, "match") == 0) {
         int rc = cmd_match(argc, argv);
+        tt_free();
+        return rc;
+    } else if (strcmp(cmd, "datagen") == 0) {
+        int rc = cmd_datagen(argc, argv);
         tt_free();
         return rc;
     } else if (strcmp(cmd, "book") == 0) {
