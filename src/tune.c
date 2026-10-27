@@ -124,3 +124,91 @@ bool tune_load(const char *path, long max_positions, TuneSet *out, long *skipped
     if (skipped) *skipped = bad;
     return true;
 }
+
+TuneConfig tune_default_config(void) {
+    TuneConfig c;
+    memset(&c, 0, sizeof c);
+    c.term_mask = (1u << TERM_COUNT) - 1;
+    c.holdout_percent = 10;
+    c.max_passes = 60;
+    return c;
+}
+
+/* Copy every sample whose index mod 100 is below (or not below) the holdout share. */
+static void split_set(const TuneSet *set, int holdout_percent, TuneSample *train, long *ntrain, TuneSample *hold, long *nhold) {
+    long a = 0, b = 0;
+    for (long i = 0; i < set->n; i++) {
+        if ((int)(i % 100) < holdout_percent) hold[b++] = set->s[i];
+        else train[a++] = set->s[i];
+    }
+    *ntrain = a;
+    *nhold = b;
+}
+
+static int clamp_weight(int v) { return v < EVAL_WEIGHT_MIN ? EVAL_WEIGHT_MIN : (v > EVAL_WEIGHT_MAX ? EVAL_WEIGHT_MAX : v); }
+
+bool tune_run(const TuneSet *set, const TuneConfig *cfg, TuneResult *out) {
+    if (set->n < 100) return false;
+    int hp = cfg->holdout_percent < 0 ? 0 : (cfg->holdout_percent > 50 ? 50 : cfg->holdout_percent);
+    TuneSample *train = malloc((size_t)set->n * sizeof *train);
+    TuneSample *hold = malloc((size_t)set->n * sizeof *hold);
+    if (!train || !hold) {
+        free(train);
+        free(hold);
+        return false;
+    }
+    long nt, nh;
+    split_set(set, hp, train, &nt, hold, &nh);
+    if (nh == 0) {
+        memcpy(hold, train, (size_t)nt * sizeof *train);
+        nh = nt;
+    }
+
+    EvalWeights w;
+    eval_weights_default(&w);
+    memset(out, 0, sizeof *out);
+    out->train_n = nt;
+    out->hold_n = nh;
+    out->k = tune_fit_k(train, nt, &w);
+    out->train_before = tune_error(train, nt, &w, out->k);
+    out->hold_before = tune_error(hold, nh, &w, out->k);
+
+    double best = out->train_before;
+    static const int steps[] = {10, 5, 2, 1};
+    int evals = 0;
+    for (size_t si = 0; si < sizeof steps / sizeof *steps; si++) {
+        bool improved = true;
+        for (int pass = 0; improved && pass < cfg->max_passes; pass++) {
+            improved = false;
+            for (int t = 0; t < TERM_COUNT; t++) {
+                if (!(cfg->term_mask & (1u << t))) continue;
+                for (int half = 0; half < 2; half++) {
+                    int *slot = half == 0 ? &w.mg[t] : &w.eg[t];
+                    int old = *slot;
+                    for (int dir = -1; dir <= 1; dir += 2) {
+                        int cand = clamp_weight(old + dir * steps[si]);
+                        if (cand == old) continue;
+                        *slot = cand;
+                        double e = tune_error(train, nt, &w, out->k);
+                        evals++;
+                        if (e < best - 1e-10) {
+                            best = e;
+                            improved = true;
+                            old = cand;
+                            break;
+                        }
+                        *slot = old;
+                    }
+                    *slot = old;
+                }
+            }
+        }
+    }
+    out->evaluations = evals;
+    out->weights = w;
+    out->train_after = best;
+    out->hold_after = tune_error(hold, nh, &w, out->k);
+    free(train);
+    free(hold);
+    return true;
+}
