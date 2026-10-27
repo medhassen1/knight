@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,10 +10,14 @@
 #include "notation.h"
 #include "position.h"
 #include "search.h"
+#include "timeman.h"
 #include "tt.h"
 #include "uci.h"
 
 #define DEFAULT_HASH_MB 16
+
+static long opt_move_overhead = DEFAULT_MOVE_OVERHEAD;
+static bool opt_ponder;
 
 /* Input is read through our own buffer so that a running search can poll for
  * "stop" without losing lines that arrive while it works. */
@@ -35,7 +40,8 @@ static bool pop_line(char *out, size_t n) {
     size_t len;
     if (nl) {
         len = (size_t)(nl - inbuf);
-    } else if (eof_seen && inlen > 0) {
+    } else if ((eof_seen && inlen > 0) || inlen >= sizeof inbuf - 1) {
+        /* Either the last line of the stream or an over-long line that filled the buffer. */
         len = inlen;
     } else {
         return false;
@@ -73,6 +79,9 @@ static void search_poll(void) {
             pop_line(line, sizeof line);
             printf("readyok\n");
             fflush(stdout);
+        } else if (strcmp(line, "ponderhit") == 0) {
+            pop_line(line, sizeof line);
+            search_ponderhit();
         } else {
             return;
         }
@@ -123,16 +132,29 @@ static void cmd_position(Position *p, char *args) {
     }
 }
 
+/* Parse a whole-token integer; false if the token is not a number. */
+static bool parse_long(const char *s, long *out) {
+    char *end;
+    errno = 0;
+    long v = strtol(s, &end, 10);
+    if (end == s || *end != 0 || errno == ERANGE) return false;
+    *out = v;
+    return true;
+}
+
 static void cmd_go(Position *p, char *args) {
     Limits lim;
     memset(&lim, 0, sizeof lim);
+    lim.overhead = opt_move_overhead;
     long wtime = 0, btime = 0, winc = 0, binc = 0;
+    bool have_w = false, have_b = false;
     char *tok = next_token(&args);
     while (tok) {
         if (strcmp(tok, "infinite") == 0) {
             lim.infinite = true;
             tok = next_token(&args);
         } else if (strcmp(tok, "ponder") == 0) {
+            lim.ponder = true;
             tok = next_token(&args);
         } else if (strcmp(tok, "searchmoves") == 0) {
             /* Moves follow until the first token that is not a legal move. */
@@ -144,26 +166,42 @@ static void cmd_go(Position *p, char *args) {
         } else {
             char *val = next_token(&args);
             if (!val) break;
-            long v = atol(val);
-            if (strcmp(tok, "depth") == 0) lim.depth = (int)v;
-            else if (strcmp(tok, "movetime") == 0) lim.movetime = v;
-            else if (strcmp(tok, "wtime") == 0) wtime = v;
-            else if (strcmp(tok, "btime") == 0) btime = v;
-            else if (strcmp(tok, "winc") == 0) winc = v;
-            else if (strcmp(tok, "binc") == 0) binc = v;
-            else if (strcmp(tok, "movestogo") == 0) lim.moves_to_go = (int)v;
-            else if (strcmp(tok, "nodes") == 0) lim.max_nodes = (uint64_t)v;
-            else if (strcmp(tok, "mate") == 0) lim.mate = (int)v;
+            long v;
+            if (!parse_long(val, &v)) {
+                /* "go depth abc": ignore the pair, keep reading. */
+                printf("info string ignoring %s %s\n", tok, val);
+                tok = next_token(&args);
+                continue;
+            }
+            if (strcmp(tok, "depth") == 0) lim.depth = v > 0 ? (int)(v > MAX_PLY ? MAX_PLY : v) : 0;
+            else if (strcmp(tok, "movetime") == 0) lim.movetime = v > 0 ? v : 1;
+            else if (strcmp(tok, "wtime") == 0) { wtime = v; have_w = true; }
+            else if (strcmp(tok, "btime") == 0) { btime = v; have_b = true; }
+            else if (strcmp(tok, "winc") == 0) winc = v > 0 ? v : 0;
+            else if (strcmp(tok, "binc") == 0) binc = v > 0 ? v : 0;
+            else if (strcmp(tok, "movestogo") == 0) lim.moves_to_go = v > 0 ? (int)(v > 1000 ? 1000 : v) : 0;
+            else if (strcmp(tok, "nodes") == 0) lim.max_nodes = v > 0 ? (uint64_t)v : 0;
+            else if (strcmp(tok, "mate") == 0) lim.mate = v > 0 ? (int)v : 0;
             tok = next_token(&args);
         }
     }
+    /* A clock that has run out or gone negative (GUI lag) still means "we are on
+     * the clock", so give the search the smallest budget instead of none. */
+    bool have_clock = p->side == WHITE ? have_w : have_b;
     lim.time_left = p->side == WHITE ? wtime : btime;
+    if (have_clock && lim.time_left < 1) lim.time_left = 1;
     lim.inc = p->side == WHITE ? winc : binc;
 
     SearchResult r = search_run(p, &lim, true);
     char mv[8];
     move_to_uci(r.best, mv);
-    printf("bestmove %s\n", mv);
+    if (opt_ponder && r.ponder != MOVE_NONE) {
+        char pv[8];
+        move_to_uci(r.ponder, pv);
+        printf("bestmove %s ponder %s\n", mv, pv);
+    } else {
+        printf("bestmove %s\n", mv);
+    }
     fflush(stdout);
 }
 
@@ -187,8 +225,18 @@ static void cmd_setoption(char *args) {
         tt_clear();
         return;
     }
+    if (strcmp(name, "Move Overhead") == 0 && value) {
+        long ms;
+        if (parse_long(value, &ms)) opt_move_overhead = ms < 0 ? 0 : (ms > 5000 ? 5000 : ms);
+        return;
+    }
+    if (strcmp(name, "Ponder") == 0 && value) {
+        opt_ponder = strcmp(value, "true") == 0;
+        return;
+    }
     if (strcmp(name, "Hash") == 0 && value) {
-        long mb = atol(value);
+        long mb = 0;
+        if (!parse_long(value, &mb)) return;
         if (mb < 1) mb = 1;
         if (mb > 4096) mb = 4096;
         tt_resize((size_t)mb);
@@ -204,6 +252,8 @@ static void handle_line(Position *p, char *line) {
         printf("option name Hash type spin default %d min 1 max 4096\n", DEFAULT_HASH_MB);
         printf("option name Threads type spin default 1 min 1 max 64\n");
         printf("option name Clear Hash type button\n");
+        printf("option name Move Overhead type spin default %d min 0 max 5000\n", DEFAULT_MOVE_OVERHEAD);
+        printf("option name Ponder type check default false\n");
         printf("uciok\n");
     } else if (strcmp(cmd, "isready") == 0) {
         printf("readyok\n");
