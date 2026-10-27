@@ -363,16 +363,16 @@ static void test_match_positions_vary_with_seed_but_pair_up(void) {
 }
 
 static void test_match_statistics(void) {
-    MatchResult r = {30, 20, 10, 0, 0, 0, 0, 0};
+    MatchResult r = {.wins = 30, .draws = 20, .losses = 10};
     match_summarize(&r);
     CHECK(r.games == 60);
     CHECK(r.score > 0.66 && r.score < 0.67);
     CHECK(r.elo > 100 && r.elo < 130);
     CHECK(r.elo_low < r.elo && r.elo < r.elo_high);
-    MatchResult even = {10, 10, 10, 0, 0, 0, 0, 0};
+    MatchResult even = {.wins = 10, .draws = 10, .losses = 10};
     match_summarize(&even);
     CHECK(even.score == 0.5 && even.elo > -1.0 && even.elo < 1.0);
-    MatchResult none = {0, 0, 0, 0, 0, 0, 0, 0};
+    MatchResult none = {0};
     match_summarize(&none);
     CHECK(none.games == 0 && none.elo == 0.0);
     CHECK(elo_from_score(1.0) == 800.0 && elo_from_score(0.0) == -800.0);
@@ -386,7 +386,7 @@ static void test_match_game_plays_to_a_result(void) {
     Position start;
     CHECK(match_start_position(&cfg, 0, &start));
     char reason[32];
-    GameOutcome o = play_match_game(&start, true, &cfg, reason, sizeof reason, NULL);
+    GameOutcome o = play_match_game(&start, true, &cfg, reason, sizeof reason, NULL, NULL);
     CHECK(o == GAME_A_WINS || o == GAME_DRAW || o == GAME_B_WINS);
     CHECK(reason[0] != 0);
     CHECK(eval_get_mode() == EVAL_FULL && eval_get_disabled_terms() == 0); /* state is restored */

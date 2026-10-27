@@ -5,6 +5,8 @@
 #include <stdio.h>
 
 #include "eval.h"
+#include "pgn.h"
+#include "sprt.h"
 
 typedef struct {
     EvalMode a, b;      /* the two players are the same search with different evaluations */
@@ -17,7 +19,11 @@ typedef struct {
     int random_plies;   /* seeded random moves played after each opening line */
     uint64_t seed;      /* different seeds give different games */
     int max_plies;      /* games longer than this are drawn */
-    bool print_moves;   /* print every game in SAN */
+    bool print_moves;   /* print every game in SAN (needs concurrency 1) */
+    int concurrency;    /* worker processes playing games at once, 1 = in this process */
+    bool use_sprt;      /* stop as soon as the SPRT decides */
+    SprtConfig sprt;
+    const char *pgn_path; /* append every game here as PGN, NULL = none */
 } MatchConfig;
 
 typedef struct {
@@ -25,6 +31,8 @@ typedef struct {
     int games;
     double score;            /* (wins + draws / 2) / games */
     double elo, elo_low, elo_high; /* A minus B, with a 95% interval */
+    SprtVerdict verdict;     /* SPRT_CONTINUE unless use_sprt reached a decision */
+    double llr;              /* log-likelihood ratio at the end (use_sprt only) */
 } MatchResult;
 
 typedef enum { GAME_A_WINS, GAME_DRAW, GAME_B_WINS } GameOutcome;
@@ -34,8 +42,10 @@ typedef enum { GAME_A_WINS, GAME_DRAW, GAME_B_WINS } GameOutcome;
  * it so each pair swaps colours on identical positions. */
 bool match_start_position(const MatchConfig *cfg, int game, Position *out);
 
-/* Play one game from `start`. A moves first if a_is_white. */
-GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchConfig *cfg, char *reason, size_t reason_len, FILE *moves_out);
+/* Play one game from `start`. A moves first if a_is_white. When `record` is not
+ * NULL it receives the moves, players, result and termination for PGN output
+ * (the date and round are left for the caller). */
+GameOutcome play_match_game(const Position *start, bool a_is_white, const MatchConfig *cfg, char *reason, size_t reason_len, FILE *moves_out, PgnGame *record);
 
 /* Elo difference implied by a score fraction, clamped to +-800. */
 double elo_from_score(double score);
