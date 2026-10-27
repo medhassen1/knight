@@ -9,6 +9,7 @@
 #include "test_see.h"
 #include "test_features.h"
 #include "test_time.h"
+#include "test_book.h"
 
 int main(void) {
     engine_init();
@@ -113,6 +114,18 @@ int main(void) {
     RUN(test_time_forced_move_is_instant);
     RUN(test_ponderhit_turns_a_ponder_search_into_a_timed_one);
     RUN(test_ponder_search_can_be_stopped);
+
+    RUN(test_book_builds_and_probes);
+    RUN(test_book_transpositions_share_entries);
+    RUN(test_book_depth_and_min_count);
+    RUN(test_book_reads_pgn_decoration);
+    RUN(test_book_fen_tag_starts_from_that_position);
+    RUN(test_book_build_reports_the_first_bad_line);
+    RUN(test_book_load_rejects_damaged_files);
+    RUN(test_book_pick_is_seeded_and_weighted);
+    RUN(test_book_never_returns_illegal_moves);
+    RUN(test_bundled_book_matches_its_source);
+    RUN(test_bundled_book_lines_are_all_playable);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
