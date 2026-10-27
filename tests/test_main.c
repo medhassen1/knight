@@ -12,6 +12,7 @@
 #include "test_book.h"
 #include "test_sprt.h"
 #include "test_pgn.h"
+#include "test_runner.h"
 
 int main(void) {
     engine_init();
@@ -143,6 +144,14 @@ int main(void) {
     RUN(test_pgn_buffer_too_small_is_reported);
     RUN(test_pgn_empty_and_unfinished_games);
     RUN(test_pgn_parser_rejects_illegal_moves);
+
+    RUN(test_match_workers_agree_with_a_single_process);
+    RUN(test_match_workers_handle_odd_game_counts_and_extra_workers);
+    RUN(test_match_pgn_file_holds_every_game_and_replays);
+    RUN(test_match_sprt_stops_when_the_evidence_is_clear);
+    RUN(test_match_sprt_through_workers_reaches_the_same_verdict);
+    RUN(test_match_sprt_waits_for_the_minimum_number_of_games);
+    RUN(test_match_without_sprt_plays_every_game);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
