@@ -2,12 +2,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "eval.h"
 #include "movegen.h"
 #include "notation.h"
 #include "search.h"
 #include "see.h"
+#include "timeman.h"
 #include "tt.h"
 #include "util.h"
 
@@ -17,6 +19,9 @@ typedef struct {
     uint64_t nodes;
     long start;
     long hard_limit; /* ms, 0 = none */
+    TimeBudget budget;
+    TimeRequest request;     /* kept so a ponderhit can compute the budget later */
+    volatile bool pondering; /* thinking on the opponent's time: no limits apply */
     uint64_t max_nodes;
     bool stopped;
     bool can_stop;
@@ -71,6 +76,14 @@ bool search_parse_features(const char *list, unsigned *mask) {
 }
 
 void search_stop(void) { stop_requested = true; }
+
+void search_ponderhit(void) {
+    if (!S.pondering) return;
+    S.budget = timeman_allocate(&S.request);
+    S.start = now_ms(); /* our clock starts now, not when pondering began */
+    S.hard_limit = S.budget.hard_ms;
+    S.pondering = false;
+}
 
 void search_reset(void) {
     memset(S.killers, 0, sizeof S.killers);
@@ -420,13 +433,9 @@ void format_score(int score, char *buf, size_t n) {
     else snprintf(buf, n, "cp %d", score);
 }
 
-static long allocate_time(const Limits *l) {
-    if (l->movetime) return l->movetime;
-    if (!l->time_left) return 0;
-    long mtg = l->moves_to_go > 0 ? l->moves_to_go : 30;
-    long t = l->time_left / mtg + l->inc / 2;
-    if (t > l->time_left - 50) t = l->time_left - 50;
-    return t < 1 ? 1 : t;
+static TimeRequest request_from(const Limits *l) {
+    TimeRequest r = {l->movetime, l->time_left, l->inc, l->moves_to_go, l->overhead};
+    return r;
 }
 
 static void print_info(int depth, int score, long elapsed) {
@@ -474,7 +483,7 @@ static int search_iteration(Position *p, int depth, int previous) {
 }
 
 SearchResult search_run(Position *p, const Limits *limits, bool info) {
-    SearchResult r = {MOVE_NONE, 0, 0, 0, 0};
+    SearchResult r = {MOVE_NONE, MOVE_NONE, 0, 0, 0, 0};
     stop_requested = false;
     init_tables();
     tt_new_search();
@@ -483,8 +492,11 @@ SearchResult search_run(Position *p, const Limits *limits, bool info) {
     S.can_stop = false;
     S.start = now_ms();
     S.root_ply = p->ply;
-    long alloc = limits->infinite ? 0 : allocate_time(limits);
-    S.hard_limit = alloc;
+    S.request = request_from(limits);
+    S.pondering = limits->ponder;
+    S.budget = (TimeBudget){0, 0, false, false};
+    if (!limits->infinite && !limits->ponder) S.budget = timeman_allocate(&S.request);
+    S.hard_limit = S.budget.hard_ms;
     S.max_nodes = limits->max_nodes;
     S.n_root_filter = limits->n_searchmoves;
     for (int i = 0; i < limits->n_searchmoves; i++) S.root_filter[i] = limits->searchmoves[i];
@@ -494,24 +506,47 @@ SearchResult search_run(Position *p, const Limits *limits, bool info) {
     int max_depth = limits->depth > 0 ? limits->depth : MAX_PLY - 2;
     if (max_depth > MAX_PLY - 2) max_depth = MAX_PLY - 2;
 
+    Move root_legal[MAX_MOVES];
+    int n_legal = gen_legal(p, root_legal);
+    if (S.n_root_filter > 0) n_legal = S.n_root_filter;
+    int stable = 0;
+    Move last_best = MOVE_NONE;
+    int prev_score = 0;
+
     for (int d = 1; d <= max_depth; d++) {
         S.can_stop = d > 1;
         S.root_depth = d;
         S.seldepth = 0;
         int score = search_iteration(p, d, r.score);
         if (S.stopped) break;
+        prev_score = r.score;
         r.score = score;
         r.depth = d;
         if (S.pv_len[0] > 0) r.best = S.pv[0][0];
+        stable = (r.best == last_best) ? stable + 1 : 0;
+        last_best = r.best;
         r.nodes = S.nodes;
         r.elapsed_ms = now_ms() - S.start;
         if (info) print_info(d, score, r.elapsed_ms);
-        if (alloc && r.elapsed_ms * 2 > alloc) break; /* not enough time for another iteration */
+        if (S.pondering) continue; /* no limit applies until the opponent moves */
+        if (S.budget.hard_ms) {
+            TimeFeedback fb = {stable, d >= 4 ? prev_score - score : 0, n_legal};
+            if (timeman_should_stop(&S.budget, &fb, now_ms() - S.start)) break;
+        }
         if (score >= MATE_BOUND && d > (MATE - score) + 1 && !limits->infinite) break;
         if (limits->mate > 0 && score >= MATE - 2 * limits->mate + 1) break;
     }
+    /* A search that finished on its own while pondering must still wait for
+     * the opponent's move (ponderhit) or a stop before reporting. */
+    while (S.pondering && !stop_requested) {
+        if (search_poll_hook) search_poll_hook();
+        struct timespec nap = {0, 1000000};
+        nanosleep(&nap, NULL);
+    }
     r.nodes = S.nodes;
     r.elapsed_ms = now_ms() - S.start;
+    if (r.best != MOVE_NONE && S.pv_len[0] >= 2 && S.pv[0][0] == r.best) r.ponder = S.pv[0][1];
+    S.pondering = false;
     if (r.best == MOVE_NONE) {
         Move list[MAX_MOVES];
         int n = gen_legal(p, list);

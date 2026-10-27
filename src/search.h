@@ -55,10 +55,13 @@ typedef struct {
     Move searchmoves[MAX_MOVES]; /* restrict the root to these moves when n_searchmoves > 0 */
     int n_searchmoves;
     bool infinite;
+    bool ponder;       /* search on the opponent's time: no limits until search_ponderhit */
+    long overhead;     /* safety margin per move in ms (UCI "Move Overhead") */
 } Limits;
 
 typedef struct {
     Move best;
+    Move ponder;       /* the expected reply (second move of the principal variation), or MOVE_NONE */
     int score;
     int depth;
     uint64_t nodes;
@@ -71,6 +74,10 @@ extern void (*search_poll_hook)(void);
 
 /* Ask a running search to stop as soon as possible. */
 void search_stop(void);
+
+/* The opponent played the expected move: a pondering search becomes a normal
+ * timed search whose clock starts now. Has no effect on other searches. */
+void search_ponderhit(void);
 
 /* Forget killer moves and other per-game search state. */
 void search_reset(void);
