@@ -131,6 +131,7 @@ TuneConfig tune_default_config(void) {
     c.term_mask = (1u << TERM_COUNT) - 1;
     c.holdout_percent = 10;
     c.max_passes = 60;
+    c.lambda = 0.0;
     return c;
 }
 
@@ -143,6 +144,17 @@ static void split_set(const TuneSet *set, int holdout_percent, TuneSample *train
     }
     *ntrain = a;
     *nhold = b;
+}
+
+/* How far the weights have moved from the defaults, squared, for the regularisation term. */
+static double drift(const EvalWeights *w, unsigned mask) {
+    double d = 0.0;
+    for (int t = 0; t < TERM_COUNT; t++) {
+        if (!(mask & (1u << t))) continue;
+        double a = (w->mg[t] - 100) / 100.0, b = (w->eg[t] - 100) / 100.0;
+        d += a * a + b * b;
+    }
+    return d;
 }
 
 static int clamp_weight(int v) { return v < EVAL_WEIGHT_MIN ? EVAL_WEIGHT_MIN : (v > EVAL_WEIGHT_MAX ? EVAL_WEIGHT_MAX : v); }
@@ -173,7 +185,7 @@ bool tune_run(const TuneSet *set, const TuneConfig *cfg, TuneResult *out) {
     out->train_before = tune_error(train, nt, &w, out->k);
     out->hold_before = tune_error(hold, nh, &w, out->k);
 
-    double best = out->train_before;
+    double best = out->train_before + cfg->lambda * drift(&w, cfg->term_mask);
     static const int steps[] = {10, 5, 2, 1};
     int evals = 0;
     for (size_t si = 0; si < sizeof steps / sizeof *steps; si++) {
@@ -189,7 +201,7 @@ bool tune_run(const TuneSet *set, const TuneConfig *cfg, TuneResult *out) {
                         int cand = clamp_weight(old + dir * steps[si]);
                         if (cand == old) continue;
                         *slot = cand;
-                        double e = tune_error(train, nt, &w, out->k);
+                        double e = tune_error(train, nt, &w, out->k) + cfg->lambda * drift(&w, cfg->term_mask);
                         evals++;
                         if (e < best - 1e-10) {
                             best = e;
@@ -206,7 +218,7 @@ bool tune_run(const TuneSet *set, const TuneConfig *cfg, TuneResult *out) {
     }
     out->evaluations = evals;
     out->weights = w;
-    out->train_after = best;
+    out->train_after = tune_error(train, nt, &w, out->k);
     out->hold_after = tune_error(hold, nh, &w, out->k);
     free(train);
     free(hold);
@@ -215,9 +227,9 @@ bool tune_run(const TuneSet *set, const TuneConfig *cfg, TuneResult *out) {
 
 static void tune_usage(void) {
     fprintf(stderr,
-            "usage: knight tune DATA [--out FILE] [--max-positions N] [--holdout PERCENT] [--terms LIST]\n"
+            "usage: knight tune DATA [--out FILE] [--max-positions N] [--holdout PERCENT] [--lambda L] [--terms LIST]\n"
             "  DATA is a file written by `knight datagen`. The tuned weights are written to FILE\n"
-            "  (default: print only). LIST is a comma separated set of terms to tune, e.g.\n"
+            "  (default: print only). L is the strength of the pull towards 100%% (default 0). LIST is a comma separated set of terms to tune, e.g.\n"
             "  mobility,king,passers; the default is every term.\n");
 }
 
@@ -237,6 +249,7 @@ int tune_command(int argc, char **argv) {
         if (strcmp(argv[i], "--out") == 0) out_path = argv[i + 1];
         else if (strcmp(argv[i], "--max-positions") == 0) max_positions = atol(argv[i + 1]);
         else if (strcmp(argv[i], "--holdout") == 0) cfg.holdout_percent = atoi(argv[i + 1]);
+        else if (strcmp(argv[i], "--lambda") == 0) cfg.lambda = atof(argv[i + 1]);
         else if (strcmp(argv[i], "--terms") == 0) {
             char buf[256];
             snprintf(buf, sizeof buf, "%s", argv[i + 1]);

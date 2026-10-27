@@ -52,6 +52,8 @@ typedef struct {
     unsigned term_mask;   /* terms whose weights may change, bit t = term t */
     int holdout_percent;  /* share of positions kept out of the search, 0-50 */
     int max_passes;       /* safety bound on coordinate descent sweeps */
+    double lambda;        /* penalty lambda * sum(((w - 100) / 100)^2) added to the error,
+                             which keeps poorly determined weights near 100% */
     bool verbose;
 } TuneConfig;
 
