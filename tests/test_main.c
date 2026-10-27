@@ -14,6 +14,7 @@
 #include "test_pgn.h"
 #include "test_runner.h"
 #include "test_weights.h"
+#include "test_datagen.h"
 
 int main(void) {
     engine_init();
@@ -159,6 +160,11 @@ int main(void) {
     RUN(test_weights_middlegame_and_endgame_are_independent);
     RUN(test_weights_file_round_trip);
     RUN(test_weights_file_rejects_bad_input);
+
+    RUN(test_datagen_parses_data_lines);
+    RUN(test_datagen_game_is_deterministic_and_well_formed);
+    RUN(test_datagen_run_is_independent_of_the_worker_count);
+    RUN(test_datagen_reports_unwritable_output);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
