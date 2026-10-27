@@ -32,9 +32,9 @@ static void test_sprt_llr_signs_and_symmetry(void) {
     /* Strongly positive results favour H1; strongly negative favour H0. */
     CHECK(sprt_llr(60, 30, 10, 0, 20) > 0);
     CHECK(sprt_llr(10, 30, 60, 0, 20) < 0);
-    /* Swapping the colours of the result mirrors the hypotheses. */
-    CHECK(NEAR(sprt_llr(37, 22, 11, 0, 20), sprt_llr(11, 22, 37, -20, 0), 1e-9));
-    CHECK(NEAR(sprt_llr(37, 22, 11, 5, 25), sprt_llr(11, 22, 37, -25, -5), 1e-9));
+    /* Swapping wins and losses mirrors the hypotheses: H0 and H1 trade places, so the sign flips. */
+    CHECK(NEAR(sprt_llr(37, 22, 11, 0, 20), -sprt_llr(11, 22, 37, -20, 0), 1e-9));
+    CHECK(NEAR(sprt_llr(37, 22, 11, 5, 25), -sprt_llr(11, 22, 37, -25, -5), 1e-9));
     /* A balanced result sits between the hypotheses: below zero when H1 is far above. */
     CHECK(sprt_llr(30, 40, 30, 0, 50) < 0);
     CHECK(sprt_llr(30, 40, 30, -50, 0) > 0);
