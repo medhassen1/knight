@@ -13,6 +13,7 @@
 #include "test_sprt.h"
 #include "test_pgn.h"
 #include "test_runner.h"
+#include "test_weights.h"
 
 int main(void) {
     engine_init();
@@ -152,6 +153,12 @@ int main(void) {
     RUN(test_match_sprt_through_workers_reaches_the_same_verdict);
     RUN(test_match_sprt_waits_for_the_minimum_number_of_games);
     RUN(test_match_without_sprt_plays_every_game);
+
+    RUN(test_weights_default_leave_the_evaluation_unchanged);
+    RUN(test_weights_scale_a_single_term);
+    RUN(test_weights_middlegame_and_endgame_are_independent);
+    RUN(test_weights_file_round_trip);
+    RUN(test_weights_file_rejects_bad_input);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
