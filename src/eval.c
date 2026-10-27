@@ -1,3 +1,5 @@
+#include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +22,23 @@ static const char *const term_short_names[TERM_COUNT] = {
 };
 
 static unsigned disabled_terms;
+static EvalWeights weights = {
+    .mg = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
+    .eg = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
+};
+
+void eval_weights_default(EvalWeights *w) {
+    for (int t = 0; t < TERM_COUNT; t++) w->mg[t] = w->eg[t] = 100;
+}
+
+bool eval_weights_are_default(const EvalWeights *w) {
+    for (int t = 0; t < TERM_COUNT; t++)
+        if (w->mg[t] != 100 || w->eg[t] != 100) return false;
+    return true;
+}
+
+void eval_set_weights(const EvalWeights *w) { weights = *w; }
+void eval_get_weights(EvalWeights *w) { *w = weights; }
 
 void eval_set_disabled_terms(unsigned mask) { disabled_terms = mask; }
 unsigned eval_get_disabled_terms(void) { return disabled_terms; }
@@ -390,6 +409,12 @@ int evaluate_trace(const Position *p, EvalTrace *out) {
             tr->eg[WHITE][term] = tr->eg[BLACK][term] = 0;
             continue;
         }
+        if (weights.mg[term] != 100 || weights.eg[term] != 100) {
+            for (int c = 0; c < 2; c++) {
+                tr->mg[c][term] = tr->mg[c][term] * weights.mg[term] / 100;
+                tr->eg[c][term] = tr->eg[c][term] * weights.eg[term] / 100;
+            }
+        }
         tr->mg_total += tr->mg[WHITE][term] - tr->mg[BLACK][term];
         tr->eg_total += tr->eg[WHITE][term] - tr->eg[BLACK][term];
     }
@@ -446,4 +471,58 @@ void eval_print_trace(const EvalTrace *tr, FILE *out) {
     fprintf(out, "%-16s | %6s %6s | %6s %6s | %6d %6d\n", "total", "", "", "", "", tr->mg_total, tr->eg_total);
     fprintf(out, "phase %d/%d, scale %d/%d\n", tr->phase, EVAL_PHASE_MAX, tr->scale, EVAL_SCALE_NORMAL);
     fprintf(out, "white score %d cp, side to move %d cp\n", tr->white_score, tr->score);
+}
+
+bool eval_weights_load(const char *path, EvalWeights *w, char *err, size_t err_len) {
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        snprintf(err, err_len, "cannot open %s", path);
+        return false;
+    }
+    EvalWeights out;
+    eval_weights_default(&out);
+    char line[256];
+    int lineno = 0;
+    while (fgets(line, sizeof line, f)) {
+        lineno++;
+        char *hash = strchr(line, '#');
+        if (hash) *hash = 0;
+        char name[64];
+        int mg, eg;
+        char extra[8];
+        char *p = line;
+        while (isspace((unsigned char)*p)) p++;
+        if (!*p) continue;
+        int got = sscanf(p, "%63s %d %d %7s", name, &mg, &eg, extra);
+        if (got != 3) {
+            snprintf(err, err_len, "%s:%d: expected '<term> <mg> <eg>'", path, lineno);
+            fclose(f);
+            return false;
+        }
+        int t = eval_term_from_name(name);
+        if (t < 0 || t >= TERM_COUNT) {
+            snprintf(err, err_len, "%s:%d: unknown evaluation term '%s'", path, lineno, name);
+            fclose(f);
+            return false;
+        }
+        if (mg < EVAL_WEIGHT_MIN || mg > EVAL_WEIGHT_MAX || eg < EVAL_WEIGHT_MIN || eg > EVAL_WEIGHT_MAX) {
+            snprintf(err, err_len, "%s:%d: weights must be between %d and %d", path, lineno, EVAL_WEIGHT_MIN, EVAL_WEIGHT_MAX);
+            fclose(f);
+            return false;
+        }
+        out.mg[t] = mg;
+        out.eg[t] = eg;
+    }
+    fclose(f);
+    *w = out;
+    return true;
+}
+
+bool eval_weights_save(const char *path, const EvalWeights *w, const char *comment) {
+    FILE *f = fopen(path, "w");
+    if (!f) return false;
+    if (comment && comment[0]) fprintf(f, "# %s\n", comment);
+    fprintf(f, "# term  middlegame%%  endgame%%\n");
+    for (int t = 0; t < TERM_COUNT; t++) fprintf(f, "%-12s %4d %4d\n", term_short_names[t], w->mg[t], w->eg[t]);
+    return fclose(f) == 0;
 }

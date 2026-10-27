@@ -65,6 +65,27 @@ const char *eval_term_short_name(int term);
 void eval_set_disabled_terms(unsigned mask);
 unsigned eval_get_disabled_terms(void);
 
+/* Per-term strength multipliers in percent, applied to every colour's value for
+ * the term before the totals are formed. 100 everywhere (the default) leaves
+ * the evaluation exactly as written. The tuner searches over these. */
+#define EVAL_WEIGHT_MIN 0
+#define EVAL_WEIGHT_MAX 400
+typedef struct {
+    int mg[TERM_COUNT];
+    int eg[TERM_COUNT];
+} EvalWeights;
+
+void eval_weights_default(EvalWeights *w);
+bool eval_weights_are_default(const EvalWeights *w);
+void eval_set_weights(const EvalWeights *w);
+void eval_get_weights(EvalWeights *w);
+
+/* Weight files hold one line per term: "<short name> <mg percent> <eg percent>".
+ * '#' starts a comment; terms not mentioned keep 100. Returns false and fills
+ * err on an unknown term, a bad number or a value outside 0..400. */
+bool eval_weights_load(const char *path, EvalWeights *w, char *err, size_t err_len);
+bool eval_weights_save(const char *path, const EvalWeights *w, const char *comment);
+
 /* Like evaluate() but also fills in the per-term breakdown. */
 int evaluate_trace(const Position *p, EvalTrace *trace);
 
