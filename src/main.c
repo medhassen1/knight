@@ -30,7 +30,7 @@ static void usage(void) {
            "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
            "      --concurrency N   play N games at once in worker processes\n"
            "      --pgn FILE        write every game as PGN\n"
-           "      --sprt ELO0 ELO1 [--alpha A] [--beta B]   stop when the SPRT decides\n"
+           "      --sprt ELO0 ELO1 [--alpha A] [--beta B] [--sprt-min-games N]   stop when the SPRT decides\n"
            "  knight book build|probe|info ...   build and inspect opening books\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
@@ -97,6 +97,8 @@ static int cmd_match(int argc, char **argv) {
             cfg.sprt.elo0 = atof(argv[i + 1]);
             cfg.sprt.elo1 = atof(argv[i + 2]);
             i++;
+        } else if (strcmp(a, "--sprt-min-games") == 0) {
+            cfg.sprt_min_games = atoi(v);
         } else if (strcmp(a, "--alpha") == 0) {
             cfg.sprt.alpha = atof(v);
         } else if (strcmp(a, "--beta") == 0) {

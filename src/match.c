@@ -27,6 +27,7 @@ MatchConfig match_default_config(void) {
     cfg.seed = 1;
     cfg.concurrency = 1;
     cfg.sprt = (SprtConfig){0.0, 5.0, 0.05, 0.05};
+    cfg.sprt_min_games = 20;
     return cfg;
 }
 
@@ -230,7 +231,7 @@ static void tally_game(Tally *t, const WireMsg *m, const char *pgn) {
         double llr;
         SprtVerdict v = sprt_check(&cfg->sprt, t->res.wins, t->res.draws, t->res.losses, &llr);
         t->res.llr = llr;
-        if (v != SPRT_CONTINUE) {
+        if (v != SPRT_CONTINUE && t->res.wins + t->res.draws + t->res.losses >= cfg->sprt_min_games) {
             t->res.verdict = v;
             t->decided = true;
         }
@@ -362,8 +363,8 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
     if (cfg->use_sprt) {
         double lo, hi;
         sprt_bounds(cfg->sprt.alpha, cfg->sprt.beta, &lo, &hi);
-        fprintf(out, "SPRT: H0 elo %+.1f, H1 elo %+.1f, alpha %.3f, beta %.3f, LLR bounds [%.2f, %.2f]\n", cfg->sprt.elo0, cfg->sprt.elo1,
-                cfg->sprt.alpha, cfg->sprt.beta, lo, hi);
+        fprintf(out, "SPRT: H0 elo %+.1f, H1 elo %+.1f, alpha %.3f, beta %.3f, LLR bounds [%.2f, %.2f], at least %d games\n", cfg->sprt.elo0,
+                cfg->sprt.elo1, cfg->sprt.alpha, cfg->sprt.beta, lo, hi, cfg->sprt_min_games);
     }
     for (int side = 0; side < 2; side++) {
         unsigned off = side ? cfg->b_off : cfg->a_off;

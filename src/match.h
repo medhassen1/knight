@@ -23,6 +23,8 @@ typedef struct {
     int concurrency;    /* worker processes playing games at once, 1 = in this process */
     bool use_sprt;      /* stop as soon as the SPRT decides */
     SprtConfig sprt;
+    int sprt_min_games; /* never stop on the SPRT before this many games (the normal
+                           approximation is over-confident on tiny samples) */
     const char *pgn_path; /* append every game here as PGN, NULL = none */
 } MatchConfig;
 
