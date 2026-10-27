@@ -41,8 +41,8 @@ typedef struct {
 bool tune_load(const char *path, long max_positions, TuneSet *out, long *skipped, char *err, size_t err_len);
 void tune_free(TuneSet *set);
 
-/* Mean squared error of the predictions for weights w and scaling constant k,
- * over samples [first, first + count) taken every `stride`-th. */
+/* Mean squared error of the predictions for weights w and scaling constant k
+ * over the n samples. */
 double tune_error(const TuneSample *s, long n, const EvalWeights *w, double k);
 
 /* The K minimising the error for the given weights (golden-section search). */
