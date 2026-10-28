@@ -1,0 +1,180 @@
+.TH KNIGHT 1 "October 2026" "Knight 0.1.0" "User Commands"
+.SH NAME
+knight \- a UCI chess engine and its testing tools
+.SH SYNOPSIS
+.B knight
+.br
+.B knight
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+With no arguments
+.B knight
+speaks the Universal Chess Interface on standard input and output, so it can be
+used from any chess front end. With a command it runs one of the tools below:
+move generation checks, benchmarks, strength matches, data generation,
+evaluation tuning and opening book construction.
+.PP
+The engine is written in C11 against the standard C library and libm. It uses
+bitboards with magic attack tables, a tapered evaluation with tuned per-term
+weights, and an iterative deepening alpha-beta search.
+.SH COMMANDS
+.TP
+.BI perft " N " [ FEN ]
+Count the leaf nodes of the legal move tree to depth
+.IR N .
+Prints \fBnodes: COUNT\fR; the elapsed time goes to standard error.
+.TP
+.BI divide " N " [ FEN ]
+Like \fBperft\fR with the count for each root move.
+.TP
+.BI eval " FEN"
+Print the evaluation of a position term by term.
+.TP
+.BR bench " [" \fIDEPTH\fR "] [" \-\-features " " \fILIST\fR "] [" \-\-weights " " \fIW\fR ]
+Search eight fixed positions to the given depth (default 6) and print the node
+count, which is a fingerprint of the search, and the speed.
+.TP
+.BI epd " FILE " "" [ \-\-depth " " D | \-\-movetime " " MS ]
+Run an EPD test suite and report which positions were solved. The exit status
+is 0 only if all were.
+.TP
+.BR selfplay " [" \fIMS\fR "] [" \fIPLY\fR ]
+The engine plays itself and prints the game in algebraic notation.
+.TP
+.B match
+Play games to measure strength; see \fBMATCH OPTIONS\fR.
+.TP
+.BR datagen " " \-\-out " " \fIFILE\fR " [" \fIoptions\fR ]
+Play self-play games and write quiet positions labelled with the game result,
+for tuning. Options: \fB\-\-games\fR, \fB\-\-nodes\fR (per move),
+\fB\-\-seed\fR, \fB\-\-concurrency\fR, \fB\-\-random\-plies\fR, \fB\-\-skip\-plies\fR,
+\fB\-\-keep\-one\-in\fR, \fB\-\-max\-plies\fR and \fB\-\-weights\fR.
+\fBselfplay \-\-out\fR is the same command.
+.TP
+.BR tune " " \fIDATA\fR " [" \-\-out " " \fIFILE\fR "] [" \-\-holdout " " \fIPERCENT\fR "] [" \-\-lambda " " \fIL\fR "] [" \-\-terms " " \fILIST\fR ]
+Fit a middlegame and an endgame weight for each evaluation term to a data file
+written by \fBdatagen\fR, by coordinate descent on the squared error of a
+sigmoid prediction. A held-out share of the data reports overfitting.
+.TP
+.BR book " " build | probe | info
+Opening books. \fBbook build\fR \fIINPUT OUTPUT\fR [\fB\-\-plies\fR \fIN\fR]
+[\fB\-\-min\-count\fR \fIN\fR] reads games in PGN-like text.
+\fBbook probe\fR \fIFILE\fR [\fIFEN\fR] [\fB\-\-seed\fR \fIN\fR] lists the moves for
+a position. \fBbook info\fR \fIFILE\fR prints entry counts.
+.SH MATCH OPTIONS
+.TP
+.BR \-\-games ", " \-\-depth ", " \-\-nodes ", " \-\-movetime ", " \-\-plies
+Number of games and the limit on each move; the longest game in plies.
+.TP
+.BR \-\-random\-plies ", " \-\-seed
+Seeded random moves after the opening line, and the seed.
+.TP
+.BR \-\-a ", " \-\-b
+The evaluation each side uses: \fBfull\fR or \fBclassic\fR.
+.TP
+.BR \-\-a\-off ", " \-\-b\-off
+Evaluation terms to switch off, comma separated.
+.TP
+.BR \-\-a\-features ", " \-\-b\-features
+Search techniques to allow, for example \fBall,\-lmr\fR or \fBnone\fR.
+.TP
+.BR \-\-a\-weights ", " \-\-b\-weights
+Evaluation weights: \fBneutral\fR, \fBshipped\fR or a file.
+.TP
+.BR \-\-engine\-a ", " \-\-engine\-b
+Play two UCI engine processes against each other. Arguments of the command are
+separated by spaces; quoting is not supported.
+.TP
+.BR \-\-option\-a ", " \-\-option\-b
+A UCI option as \fBName=Value\fR for the corresponding engine; repeatable.
+.TP
+.B \-\-tc \fIBASE\fB+\fIINC\fR
+A real clock in seconds for engine matches, for example \fB10+0.1\fR.
+.TP
+.B \-\-concurrency \fIN\fR
+Play up to \fIN\fR games at once in worker processes.
+.TP
+.B \-\-sprt \fIELO0 ELO1\fR
+Stop when a sequential probability ratio test decides between the hypotheses that
+the Elo difference is \fIELO0\fR or \fIELO1\fR. Tuned with \fB\-\-alpha\fR,
+\fB\-\-beta\fR and \fB\-\-sprt\-min\-games\fR.
+.TP
+.B \-\-pgn \fIFILE\fR
+Write every game as PGN.
+.SH UCI OPTIONS
+.TP
+.B Hash
+Transposition table size in megabytes (1 to 4096, default 16).
+.TP
+.B Clear Hash
+Empty the table.
+.TP
+.B Threads
+Accepted and ignored: the engine searches with one thread.
+.TP
+.B Move Overhead
+Milliseconds kept back on every move (default 30).
+.TP
+.B Time Feedback
+Stretch or shrink the thinking time by search stability (default true).
+.TP
+.B Ponder
+Report a ponder move with \fBbestmove\fR.
+.TP
+.B EvalWeights
+\fBshipped\fR (default), \fBneutral\fR or the path of a weights file.
+.TP
+.B OwnBook, BookFile, Book Seed
+Play from an opening book. \fBBookFile\fR defaults to \fBbook/knight.kbk\fR in the
+working directory or next to the executable.
+.SH FILES
+.TP
+.I book/knight.kbk
+The bundled opening book, built from \fIbook/openings.txt\fR.
+.TP
+.I tests/epd/*.epd
+EPD suites used by the tests.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+A tool ran but failed: an EPD suite was not solved, a book position was not found,
+a file could not be read or written.
+.TP
+.B 2
+Usage error: unknown option, missing value, malformed FEN or flag combination.
+.SH EXAMPLES
+Count the nodes of the start position to depth 5:
+.PP
+.RS
+.nf
+knight perft 5
+.fi
+.RE
+.PP
+Does the tuned evaluation beat the plain one? 1000 games, 10 at a time:
+.PP
+.RS
+.nf
+knight match \-\-a\-weights shipped \-\-b\-weights neutral \e
+    \-\-nodes 20000 \-\-games 1000 \-\-concurrency 10
+.fi
+.RE
+.PP
+Play a game from the opening book in a UCI session:
+.PP
+.RS
+.nf
+setoption name OwnBook value true
+position startpos
+go movetime 1000
+.fi
+.RE
+.SH SEE ALSO
+The documents under \fIdocs/\fR: ARCHITECTURE, SEARCH, EVAL, TIME, BOOK, MATCH,
+TUNING, UCI and BENCHMARKS.
+.SH AUTHOR
+Mohamed Zeyadne.
