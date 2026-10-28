@@ -18,8 +18,8 @@ MatchConfig match_default_config(void) {
     MatchConfig cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.a_feat = cfg.b_feat = SF_DEFAULT;
-    eval_weights_default(&cfg.a_weights);
-    eval_weights_default(&cfg.b_weights);
+    eval_weights_shipped(&cfg.a_weights);
+    eval_weights_shipped(&cfg.b_weights);
     cfg.a = EVAL_FULL;
     cfg.b = EVAL_CLASSIC;
     cfg.games = 48;

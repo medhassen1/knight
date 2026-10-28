@@ -30,7 +30,7 @@ static void usage(void) {
            "      --a full|classic  --b full|classic  --moves\n"
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
-           "      --a-weights FILE  --b-weights FILE   per-term evaluation weights (from `knight tune`)\n"
+           "      --a-weights W  --b-weights W   evaluation weights: neutral, shipped or a file from `knight tune`\n"
            "      --engine-a CMD --engine-b CMD   play two UCI engine processes against each other\n"
            "      --option-a Name=Value  --option-b Name=Value   UCI options for them (repeatable)\n"
            "      --tc BASE+INC     clock in seconds for engine matches, e.g. 10+0.1\n"
@@ -44,6 +44,19 @@ static void usage(void) {
            "  knight tune DATA [--out FILE] [--holdout PERCENT] [--terms LIST]   fit evaluation term weights\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
+}
+
+/* A weights argument is "neutral" (all 100%), "shipped" (the engine's defaults) or a file. */
+static bool load_weights_arg(const char *v, EvalWeights *w, char *err, size_t err_len) {
+    if (strcmp(v, "neutral") == 0) {
+        eval_weights_default(w);
+        return true;
+    }
+    if (strcmp(v, "shipped") == 0) {
+        eval_weights_shipped(w);
+        return true;
+    }
+    return eval_weights_load(v, w, err, err_len);
 }
 
 static bool parse_mode(const char *s, EvalMode *out) {
@@ -142,7 +155,7 @@ static int cmd_match(int argc, char **argv) {
             }
         } else if (strcmp(a, "--a-weights") == 0 || strcmp(a, "--b-weights") == 0) {
             char werr[200];
-            if (!eval_weights_load(v, strcmp(a, "--a-weights") == 0 ? &cfg.a_weights : &cfg.b_weights, werr, sizeof werr)) {
+            if (!load_weights_arg(v, strcmp(a, "--a-weights") == 0 ? &cfg.a_weights : &cfg.b_weights, werr, sizeof werr)) {
                 fprintf(stderr, "error: %s\n", werr);
                 return 2;
             }
@@ -218,7 +231,7 @@ static int cmd_datagen(int argc, char **argv) {
         else if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--weights") == 0) {
             char werr[200];
-            if (!eval_weights_load(v, &cfg.weights, werr, sizeof werr)) {
+            if (!load_weights_arg(v, &cfg.weights, werr, sizeof werr)) {
                 fprintf(stderr, "error: %s\n", werr);
                 return 2;
             }

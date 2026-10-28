@@ -29,7 +29,7 @@ typedef struct {
     int max_plies;       /* games longer than this are recorded as draws */
     int concurrency;     /* worker processes */
     int balance_cp;      /* reject openings whose search score is further from zero than this */
-    EvalWeights weights; /* evaluation weights both sides play with (default: neutral) */
+    EvalWeights weights; /* evaluation weights both sides play with (default: shipped) */
 } DatagenConfig;
 
 DatagenConfig datagen_default_config(void);

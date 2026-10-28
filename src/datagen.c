@@ -23,7 +23,7 @@ DatagenConfig datagen_default_config(void) {
     c.max_plies = 220;
     c.concurrency = 1;
     c.balance_cp = 250;
-    eval_weights_default(&c.weights);
+    eval_weights_shipped(&c.weights);
     return c;
 }
 
