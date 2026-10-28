@@ -5,10 +5,11 @@
 ### Day 4: playing real games
 - **Time management** (`src/timeman.c`, `docs/TIME.md`): soft and hard limits from
   the clock, increment, `movestogo` and a `Move Overhead` option (default 30 ms);
-  panic mode; stretching the soft limit when the best move keeps changing or the
-  score drops (the `Time Feedback` option; shrinking it for settled moves and an
-  easy-move stop were built first and measured -18 to -27 Elo, so they are off by
-  default); early stop for forced moves. The hard limit
+  panic mode; early stop for forced moves; and an optional `Time Feedback`
+  (`stretch` thinks longer when the best move keeps changing or the score drops,
+  `full` also shortens settled moves and stops early on "easy" moves). The
+  feedback was measured in 800- to 1 000-game matches and is off by default: `full`
+  lost 18 to 27 Elo and `stretch` was +14 and -11 against `off`. The hard limit
   always leaves the overhead on the clock; simulated and real-clock games never
   flag. `go movetime` now subtracts the overhead.
 - **Pondering**: `go ponder`, `ponderhit`, the `Ponder` option and a `ponder` move

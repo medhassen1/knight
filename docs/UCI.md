@@ -34,7 +34,7 @@ Unknown commands are ignored, as the protocol asks.
 | `Clear Hash` | button | Empties the transposition table. |
 | `Threads` | spin 1 | Accepted and ignored with an `info string` note: the engine searches with one thread. |
 | `Move Overhead` | spin 30, 0 to 5000 | Milliseconds kept back on every move for GUI and pipe latency. |
-| `Time Feedback` | combo `stretch`: `off`, `stretch`, `full` | Whether the search state may change the thinking time: `stretch` only lengthens it when the best move keeps changing or the score drops; `full` also shortens it for settled moves (measured worse); `off` uses the budget as computed ([TIME.md](TIME.md)). |
+| `Time Feedback` | combo `off`: `off`, `stretch`, `full` | Whether the search state may change the thinking time: `off` uses the budget as computed; `stretch` lengthens it when the best move keeps changing or the score drops (measured no different from `off`); `full` also shortens it for settled moves (measured worse) ([TIME.md](TIME.md)). |
 | `EvalWeights` | string `shipped` | Per-term evaluation weights: `shipped`, `neutral` or a weight file ([EVAL.md](EVAL.md)). A file that cannot be read is reported and the weights stay as they were. |
 | `Ponder` | check false | When on, `bestmove` carries a `ponder` move for GUIs that ponder. |
 | `OwnBook` | check false | Play from the opening book while the position is in it ([BOOK.md](BOOK.md)). |

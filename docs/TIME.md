@@ -37,8 +37,8 @@ search and compared with the time used. The `Time Feedback` option picks how:
 
 | Mode | Best move changed this iteration | Score fell since the last iteration | Best move stable for 3, 5, 8+ iterations | Easy-move stop |
 | --- | --- | --- | --- | --- |
-| `off` | nothing | nothing | nothing | no |
-| `stretch` (default) | +30% | + the drop in centipawns, at most +60% | nothing | no |
+| `off` (default) | nothing | nothing | nothing | no |
+| `stretch` | +30% | + the drop in centipawns, at most +60% | nothing | no |
 | `full` | +30% | + the drop, at most +60% | -20%, -35%, -45% | yes |
 
 A new iteration is only started when less than 55% of the scaled soft limit has
@@ -53,21 +53,36 @@ move").
 The first version of this module was `full`, written from the usual folklore:
 think less when the move looks settled. It was measured, because only a match can
 say whether it helps. Same engine on both sides, 2 seconds plus 0.02 per move,
-four random opening plies, 800 games per row, 95% intervals:
+four random opening plies, 95% intervals:
 
-| A | B | Result for A |
-| --- | --- | --- |
-| `full` | `off` | -18 Elo [-36, 0] (and -22 [-40, -4] in a first run) |
-| `stretch` | `off` | +14 Elo [-4, +32] |
-| `full` | `stretch` | -27 Elo [-44, -9] |
+| A | B | Games | Result for A |
+| --- | --- | ---: | --- |
+| `full` | `off` | 800 | -22 Elo [-40, -4] (a first run, which also contained a harness bug, see below) |
+| `full` | `off` | 800 | -18 Elo [-36, 0] |
+| `stretch` | `off` | 800 | +14 Elo [-4, +32] |
+| `stretch` | `off` | 1 000 | -11 Elo [-28, +5] |
+| `full` | `stretch` | 800 | -27 Elo [-44, -9] |
 
-Shrinking the time of a move that looks settled loses strength in this engine,
-presumably because a best move that has been stable for several iterations is
-often overturned by the next one under late move reductions. Thinking longer when
-the position is unsettled does not hurt and probably helps, so `stretch` is the
-default; `full` stays available for experiments. The `stretch` advantage over
-`off` is within the noise of one 800-game run (see `docs/BENCHMARKS.md` for a
-larger confirmation).
+- **`full` is worse.** Three separate runs agree: shrinking the time of a move
+  that looks settled and stopping on an "easy" move loses 18 to 27 Elo. Presumably a
+  best move that has been stable for several iterations is often overturned by
+  the next one under late move reductions.
+- **`stretch` is a wash.** Two runs of the same comparison gave +14 and -11;
+  together (1 800 games: 509 wins, 782 draws, 509 losses) they are exactly 50%.
+  Thinking longer when the position is unsettled neither helped nor hurt
+  measurably.
+- **So `off` is the default.** The same rule decided the evaluation weights: only
+  what a match proves is switched on. The soft and hard limits, the panic mode
+  and the forced-move shortcut stay; `stretch` and `full` remain as options for
+  experiments.
+
+A harness bug found on the way: the first on/off run reported 8 "engine failure"
+results, all in games that reached move 100. The match client sent each
+`position` line through a 1 KiB buffer and the engine read command lines into a
+4 KiB buffer, so a long game's position was cut. Both limits are gone (lines of
+any length from the client, 32 KiB in the engine) and the regression tests play
+positions of 1 200 plies. The on/off results above are from the runs after the fix, except
+where noted.
 
 ## Pondering
 
