@@ -6,6 +6,8 @@
 # A deliberate change to the search or evaluation moves the node counts; update
 # them here and in tests/test_features.h in the same commit, and say why.
 bin=${1:-./knight}
+# Sanitizer builds run many times slower; GUARD_SLOWDOWN=10 relaxes the speed floors.
+slow=${GUARD_SLOWDOWN:-1}
 fail() { echo "guards FAILED: $*" >&2; exit 1; }
 
 perft() { # fen depth expected
@@ -33,9 +35,9 @@ bench_nodes() { "$bin" bench "$@" | sed -n 's/^nodes: //p'; }
 start=$(date +%s%N)
 "$bin" perft 5 >/dev/null 2>&1
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
-[ "$ms" -lt 3000 ] || fail "perft 5 took ${ms} ms (floor: 3000 ms)"
+[ "$ms" -lt $((3000 * slow)) ] || fail "perft 5 took ${ms} ms (floor: $((3000 * slow)) ms)"
 
 nps=$("$bin" bench 9 | sed -n 's/^nps: //p')
-[ "${nps:-0}" -gt 150000 ] || fail "bench nps is ${nps} (floor: 150000)"
+[ "${nps:-0}" -gt $((150000 / slow)) ] || fail "bench nps is ${nps} (floor: $((150000 / slow)))"
 
 echo "guards ok (perft 5 in ${ms} ms, bench ${nps} nps)"
