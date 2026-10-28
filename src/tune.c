@@ -7,15 +7,39 @@
 #include "datagen.h"
 #include "position.h"
 
-static double predict(const TuneSample *s, const EvalWeights *w, double k) {
+double tune_score(const TuneSample *s, const EvalWeights *w) {
     double mg = 0, eg = 0;
     for (int t = 0; t < TERM_COUNT; t++) {
         mg += s->mg[t] * (w->mg[t] / 100.0);
         eg += s->eg[t] * (w->eg[t] / 100.0);
     }
     double tapered = (mg * s->phase + eg * (EVAL_PHASE_MAX - s->phase)) / EVAL_PHASE_MAX;
-    double score = tapered * s->scale / EVAL_SCALE_NORMAL;
-    return 1.0 / (1.0 + exp(-k * score));
+    return tapered * s->scale / EVAL_SCALE_NORMAL;
+}
+
+static double predict(const TuneSample *s, const EvalWeights *w, double k) { return 1.0 / (1.0 + exp(-k * tune_score(s, w))); }
+
+void tune_sample_from_position(const Position *p, double result, TuneSample *d) {
+    EvalWeights saved, def;
+    eval_get_weights(&saved);
+    eval_weights_default(&def);
+    eval_set_weights(&def);
+    unsigned saved_off = eval_get_disabled_terms();
+    eval_set_disabled_terms(0);
+    EvalMode saved_mode = eval_get_mode();
+    eval_set_mode(EVAL_FULL);
+    EvalTrace tr;
+    evaluate_trace(p, &tr);
+    eval_set_weights(&saved);
+    eval_set_disabled_terms(saved_off);
+    eval_set_mode(saved_mode);
+    for (int t = 0; t < TERM_COUNT; t++) {
+        d->mg[t] = (short)(tr.mg[WHITE][t] - tr.mg[BLACK][t]);
+        d->eg[t] = (short)(tr.eg[WHITE][t] - tr.eg[BLACK][t]);
+    }
+    d->phase = (short)tr.phase;
+    d->scale = (short)tr.scale;
+    d->result = (float)result;
 }
 
 double tune_error(const TuneSample *s, long n, const EvalWeights *w, double k) {
@@ -71,16 +95,6 @@ bool tune_load(const char *path, long max_positions, TuneSet *out, long *skipped
         snprintf(err, err_len, "out of memory");
         return false;
     }
-    /* Trace every position with the original weights and no disabled terms. */
-    EvalWeights saved, def;
-    eval_get_weights(&saved);
-    eval_weights_default(&def);
-    eval_set_weights(&def);
-    unsigned saved_off = eval_get_disabled_terms();
-    eval_set_disabled_terms(0);
-    EvalMode saved_mode = eval_get_mode();
-    eval_set_mode(EVAL_FULL);
-
     static Position p;
     char line[512], fen[128];
     while (fgets(line, sizeof line, f) && (max_positions == 0 || n < max_positions)) {
@@ -90,8 +104,6 @@ bool tune_load(const char *path, long max_positions, TuneSet *out, long *skipped
             bad++;
             continue;
         }
-        EvalTrace tr;
-        evaluate_trace(&p, &tr);
         if (n == cap) {
             cap *= 2;
             TuneSample *ns = realloc(s, (size_t)cap * sizeof *s);
@@ -99,26 +111,13 @@ bool tune_load(const char *path, long max_positions, TuneSet *out, long *skipped
                 snprintf(err, err_len, "out of memory");
                 free(s);
                 fclose(f);
-                eval_set_weights(&saved);
-                eval_set_disabled_terms(saved_off);
-                eval_set_mode(saved_mode);
                 return false;
             }
             s = ns;
         }
-        TuneSample *d = &s[n++];
-        for (int t = 0; t < TERM_COUNT; t++) {
-            d->mg[t] = (short)(tr.mg[WHITE][t] - tr.mg[BLACK][t]);
-            d->eg[t] = (short)(tr.eg[WHITE][t] - tr.eg[BLACK][t]);
-        }
-        d->phase = (short)tr.phase;
-        d->scale = (short)tr.scale;
-        d->result = (float)result;
+        tune_sample_from_position(&p, result, &s[n++]);
     }
     fclose(f);
-    eval_set_weights(&saved);
-    eval_set_disabled_terms(saved_off);
-    eval_set_mode(saved_mode);
     out->s = s;
     out->n = n;
     if (skipped) *skipped = bad;

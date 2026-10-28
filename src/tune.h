@@ -36,6 +36,14 @@ typedef struct {
     long n;
 } TuneSet;
 
+/* Trace one position with the original weights and no disabled terms (the
+ * global evaluation settings are restored afterwards). result is 1, 0.5 or 0
+ * from White's point of view. */
+void tune_sample_from_position(const Position *p, double result, TuneSample *out);
+
+/* The score in centipawns from White's point of view that the weights give. */
+double tune_score(const TuneSample *s, const EvalWeights *w);
+
 /* Read a data file written by `knight datagen`. At most max_positions are kept
  * (0 = all). Lines that do not parse are counted in *skipped. */
 bool tune_load(const char *path, long max_positions, TuneSet *out, long *skipped, char *err, size_t err_len);
