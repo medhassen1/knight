@@ -40,10 +40,22 @@ static const char *const term_short_names[TERM_COUNT] = {
 };
 
 static unsigned disabled_terms;
-static EvalWeights weights = {
-    .mg = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
-    .eg = {100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100},
+/* Tuned on 172 000 quiet self-play positions with a pull towards 100% of
+ * lambda = 0.00003, and confirmed in 1 000 games against the neutral weights
+ * at 20 000 nodes per move: +35 Elo, 95% interval [+19, +52]. Order follows the
+ * term enumeration: material, pst, mobility, pawns, passers, king, bishop pair,
+ * rooks, outposts, mop-up, tempo. */
+static const EvalWeights SHIPPED_WEIGHTS = {
+    .mg = {89, 70, 160, 53, 100, 167, 147, 167, 144, 100, 130},
+    .eg = {112, 59, 124, 92, 213, 100, 119, 62, 114, 96, 103},
 };
+
+static EvalWeights weights = {
+    .mg = {89, 70, 160, 53, 100, 167, 147, 167, 144, 100, 130},
+    .eg = {112, 59, 124, 92, 213, 100, 119, 62, 114, 96, 103},
+};
+
+void eval_weights_shipped(EvalWeights *w) { *w = SHIPPED_WEIGHTS; }
 
 void eval_weights_default(EvalWeights *w) {
     for (int t = 0; t < TERM_COUNT; t++) w->mg[t] = w->eg[t] = 100;

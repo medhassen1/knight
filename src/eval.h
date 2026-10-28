@@ -75,7 +75,13 @@ typedef struct {
     int eg[TERM_COUNT];
 } EvalWeights;
 
+/* The neutral weights: 100% everywhere, the terms exactly as written. The tuner
+ * and the file format are relative to these. */
 void eval_weights_default(EvalWeights *w);
+
+/* The weights the engine starts with: the result of tuning on self-play games
+ * (see docs/TUNING.md). */
+void eval_weights_shipped(EvalWeights *w);
 bool eval_weights_are_default(const EvalWeights *w);
 void eval_set_weights(const EvalWeights *w);
 void eval_get_weights(EvalWeights *w);
