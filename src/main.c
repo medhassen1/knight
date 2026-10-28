@@ -298,6 +298,12 @@ int main(int argc, char **argv) {
         int rc = cmd_match(argc, argv);
         tt_free();
         return rc;
+    } else if (strcmp(cmd, "magics") == 0) {
+        /* Print freshly searched magic constants as C initialisers. */
+        for (int rook = 0; rook < 2; rook++) {
+            printf("%s\n", rook ? "rook" : "bishop");
+            for (int sq = 0; sq < 64; sq++) printf("    0x%016llxULL,%s", (unsigned long long)bb_search_magic(sq, rook), sq % 2 ? "\n" : " ");
+        }
     } else if (strcmp(cmd, "datagen") == 0) {
         int rc = cmd_datagen(argc, argv);
         tt_free();
