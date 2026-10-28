@@ -38,6 +38,12 @@ typedef struct {
     int legal_moves;   /* number of legal moves at the root */
 } TimeFeedback;
 
+/* Switch the search-state feedback off to measure what it is worth: with it off
+ * the soft limit is never scaled and the "easy move" stop is disabled; the forced
+ * move shortcut and the 55% rule stay. On by default. */
+void timeman_set_feedback(bool on);
+bool timeman_feedback(void);
+
 /* The soft limit scaled for the current search state, never above the hard limit. */
 long timeman_scaled_soft(const TimeBudget *b, const TimeFeedback *f);
 

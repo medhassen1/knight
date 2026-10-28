@@ -3,6 +3,11 @@
 #define DEFAULT_MOVES_TO_GO 28
 #define MAX_MOVES_TO_GO 50
 
+static bool feedback_on = true;
+
+void timeman_set_feedback(bool on) { feedback_on = on; }
+bool timeman_feedback(void) { return feedback_on; }
+
 static long clampl(long v, long lo, long hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 TimeBudget timeman_allocate(const TimeRequest *req) {
@@ -53,7 +58,7 @@ TimeBudget timeman_allocate(const TimeRequest *req) {
 
 long timeman_scaled_soft(const TimeBudget *b, const TimeFeedback *f) {
     if (b->hard_ms == 0) return 0;
-    if (b->fixed) return b->soft_ms;
+    if (b->fixed || !feedback_on) return b->soft_ms;
     long soft = b->soft_ms;
     /* Percent factor: shrink when the best move has been stable, stretch when
      * the score is falling or the best move keeps changing. */
@@ -76,6 +81,6 @@ bool timeman_should_stop(const TimeBudget *b, const TimeFeedback *f, long elapse
      * more than ~55% of the soft limit spent would likely be cut off. */
     if (elapsed_ms * 100 >= soft * 55) return true;
     /* Easy move: the same move for many iterations and a steady score. */
-    if (f->stable >= 5 && f->score_drop <= 0 && elapsed_ms * 100 >= soft * 30) return true;
+    if (feedback_on && f->stable >= 5 && f->score_drop <= 0 && elapsed_ms * 100 >= soft * 30) return true;
     return false;
 }
