@@ -23,6 +23,7 @@ DatagenConfig datagen_default_config(void) {
     c.max_plies = 220;
     c.concurrency = 1;
     c.balance_cp = 250;
+    eval_weights_default(&c.weights);
     return c;
 }
 
@@ -65,6 +66,9 @@ int datagen_play_game(const DatagenConfig *cfg, int game_index, FILE *out, long 
 
     tt_clear();
     search_reset();
+    EvalWeights saved_weights;
+    eval_get_weights(&saved_weights);
+    eval_set_weights(&cfg->weights);
     Limits lim;
     memset(&lim, 0, sizeof lim);
     lim.max_nodes = cfg->nodes;
@@ -108,6 +112,7 @@ int datagen_play_game(const DatagenConfig *cfg, int game_index, FILE *out, long 
             decided = true;
         }
     }
+    eval_set_weights(&saved_weights);
     const char *label = result > 0 ? "1-0" : result < 0 ? "0-1" : "1/2-1/2";
     fprintf(out, "#g %d %d %d\n", game_index, result, recorded);
     for (int i = 0; i < recorded; i++) fprintf(out, "%s c9 \"%s\";\n", fens[i], label);

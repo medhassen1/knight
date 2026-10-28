@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "eval.h"
+
 /* Self-play data for tuning.
  *
  * Each game starts from the standard position, plays `random_plies` seeded
@@ -27,6 +29,7 @@ typedef struct {
     int max_plies;       /* games longer than this are recorded as draws */
     int concurrency;     /* worker processes */
     int balance_cp;      /* reject openings whose search score is further from zero than this */
+    EvalWeights weights; /* evaluation weights both sides play with (default: neutral) */
 } DatagenConfig;
 
 DatagenConfig datagen_default_config(void);

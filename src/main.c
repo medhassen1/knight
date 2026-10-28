@@ -37,7 +37,7 @@ static void usage(void) {
            "  knight book build|probe|info ...   build and inspect opening books\n"
            "  knight datagen --out FILE [--games N] [--nodes N] [--seed S] [--concurrency N]\n"
            "                              self-play games written as labelled positions for tuning\n"
-           "      --random-plies N  --skip-plies N  --keep-one-in K  --max-plies N\n"
+           "      --random-plies N  --skip-plies N  --keep-one-in K  --max-plies N  --weights FILE\n"
            "  knight tune DATA [--out FILE] [--holdout PERCENT] [--terms LIST]   fit evaluation term weights\n"
            "  knight epd FILE [--depth D | --movetime MS]  run an EPD tactics suite\n"
            "  knight --version | --help\n");
@@ -183,7 +183,13 @@ static int cmd_datagen(int argc, char **argv) {
         else if (strcmp(a, "--max-plies") == 0) cfg.max_plies = atoi(v);
         else if (strcmp(a, "--concurrency") == 0) cfg.concurrency = atoi(v);
         else if (strcmp(a, "--out") == 0) out = v;
-        else {
+        else if (strcmp(a, "--weights") == 0) {
+            char werr[200];
+            if (!eval_weights_load(v, &cfg.weights, werr, sizeof werr)) {
+                fprintf(stderr, "error: %s\n", werr);
+                return 2;
+            }
+        } else {
             fprintf(stderr, "error: unknown option %s\n", a);
             return 2;
         }
