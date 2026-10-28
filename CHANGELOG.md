@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+### Day 4: playing real games
+- **Time management** (`src/timeman.c`, `docs/TIME.md`): soft and hard limits from
+  the clock, increment, `movestogo` and a `Move Overhead` option (default 30 ms);
+  panic mode; stretching and shrinking the soft limit by best-move stability and
+  score drops; early stop for forced and obviously easy moves. The hard limit
+  always leaves the overhead on the clock; simulated and real-clock games never
+  flag. `go movetime` now subtracts the overhead.
+- **Pondering**: `go ponder`, `ponderhit`, the `Ponder` option and a `ponder` move
+  in `bestmove`.
+- **UCI hardening**: numbers are parsed strictly, malformed `go` and `setoption`
+  commands are reported and survive, an over-long line or a last line without a
+  newline no longer blocks the reader, a `go` whose limits were all malformed
+  searches for one second instead of forever. `tests/uci_robust.sh` feeds hostile
+  input, random bytes and long lines to the real binary.
+- **Opening book** (`docs/BOOK.md`): own binary format, `knight book build|probe|info`
+  from PGN-like text, weighted seeded picks, options `OwnBook`, `BookFile` and
+  `Book Seed`; a bundled book of 87 lines whose rebuild from `book/openings.txt`
+  is checked byte for byte.
+- **Match runner** (`docs/MATCH.md`): SPRT stopping rule with a minimum number of
+  games, parallel worker processes (`--concurrency`), PGN output, per-player
+  evaluation weights, and UCI engine processes with real clocks (`--engine-a`,
+  `--engine-b`, `--tc`) judged by a referee that enforces legality, time and
+  crashes. `scripts/ladder.sh` replays the Elo ladder from git history.
+- **Tuning** (`docs/TUNING.md`): `knight datagen` (also `knight selfplay --out`)
+  writes labelled quiet positions from self-play; `knight tune` fits a middlegame
+  and an endgame weight for each evaluation term by coordinate descent with a
+  held-out set and optional regularisation; the tuned table ships as the default
+  (`EvalWeights` option, `--a-weights`, `bench --weights`). Against the neutral
+  weights: +35 Elo [+19, +52] at 20 000 nodes per move, +25 [+7, +43] at 30 ms,
+  +30 [+12, +49] at 40 ms through UCI; not significant (+6) at 3 000 nodes.
+- **Speed**: magic bitboards, an evaluation result cache keyed by position hash and
+  a transposition table prefetch make the search about 25-35% faster with identical
+  node counts; against the day-3 build with the same search and evaluation that is
+  worth +22 Elo [+4, +41] at 40 ms per move.
+- **Regression guards** (`tests/guards.sh`, `make guard`): published perft counts
+  for six positions, the benchmark fingerprints for neutral and shipped weights,
+  and loose speed floors.
+- Behaviour changes: the engine starts with the tuned weights, so benchmark node
+  counts changed (depth 6: 63 201 with neutral weights, 52 352 shipped); `go
+  movetime M` searches for about `M` minus the overhead.
+
 ### Day 3: search
 - Principal variation search, late move reductions, null-move pruning,
   aspiration windows, history and counter-move ordering, static exchange
