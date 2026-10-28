@@ -16,6 +16,7 @@
 #include "test_weights.h"
 #include "test_datagen.h"
 #include "test_tune.h"
+#include "test_evalcache.h"
 
 int main(void) {
     engine_init();
@@ -179,6 +180,11 @@ int main(void) {
     RUN(test_tune_refuses_tiny_data_sets);
     RUN(test_tune_loads_files_and_skips_bad_lines);
     RUN(test_tune_does_not_disturb_global_evaluation_state);
+
+    RUN(test_eval_cache_never_changes_a_result);
+    RUN(test_eval_cache_counts_hits);
+    RUN(test_eval_cache_is_cleared_when_settings_change);
+    RUN(test_eval_cache_separates_the_two_sides_to_move);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
