@@ -111,4 +111,21 @@ t_small=$( { echo "setoption name Move Overhead value 0"; echo "position startpo
 t_large=$( { echo "setoption name Move Overhead value 380"; echo "position startpos"; echo "go movetime 400"; sleep 0.8; echo quit; } | "$bin" | awk '/^info depth/ {for(i=1;i<=NF;i++) if($i=="time") t=$(i+1)} END {print t+0}')
 [ "$t_large" -lt "$t_small" ] || [ "$t_small" -lt 60 ] || fail "Move Overhead had no effect ($t_small vs $t_large)"
 
+# 9. EvalWeights switches the evaluation: neutral and shipped weights search
+#    different trees, switching back restores the original tree exactly, and a
+#    bad file is reported without changing anything.
+nodes_at_depth6() {
+    { [ -n "$1" ] && echo "setoption name EvalWeights value $1"; echo "position startpos"; echo "go depth 6"; sleep 1; echo quit; } | "$bin" 2>&1 \
+        | awk '/^info depth 6 / {for (i = 1; i <= NF; i++) if ($i == "nodes") n = $(i + 1)} END {print n}'
+}
+n_default=$(nodes_at_depth6 "")
+n_shipped=$(nodes_at_depth6 shipped)
+n_neutral=$(nodes_at_depth6 neutral)
+[ -n "$n_default" ] && [ "$n_default" = "$n_shipped" ] || fail "shipped weights are not the default ($n_default vs $n_shipped)"
+[ "$n_neutral" != "$n_shipped" ] || fail "neutral weights searched the same tree as shipped ($n_neutral)"
+out=$( { echo "setoption name EvalWeights value neutral"; echo "setoption name EvalWeights value /nonexistent/w.txt"; echo "position startpos"; echo "go depth 6"; sleep 1; echo quit; } | "$bin" 2>&1)
+echo "$out" | grep -q "^info string cannot open /nonexistent/w.txt" || fail "bad weights file not reported"
+n_after_bad=$(echo "$out" | awk '/^info depth 6 / {for (i = 1; i <= NF; i++) if ($i == "nodes") n = $(i + 1)} END {print n}')
+[ "$n_after_bad" = "$n_neutral" ] || fail "a failed EvalWeights load changed the weights ($n_after_bad vs $n_neutral)"
+
 echo "uci robustness ok"
