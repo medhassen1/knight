@@ -356,6 +356,7 @@ static int negamax(Position *p, int depth, int alpha, int beta, int ply, bool al
         if (ply == 0 && S.n_root_filter > 0 && !in_list(S.root_filter, S.n_root_filter, m)) continue;
         bool quiet = !is_capture(p, m) && !MOVE_PROMO(m);
         if (!make_move(p, m)) continue;
+        tt_prefetch(p->hash);
         legal++;
         S.move_at[ply] = m;
         /* Futility: near the leaves a quiet move that cannot lift a poor position to alpha is skipped,
