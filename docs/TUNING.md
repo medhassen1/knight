@@ -91,7 +91,7 @@ Shipped weights against neutral weights, same search, same engine:
 | 20 000 nodes | 1 000 | +35 Elo [+19, +52] |
 | 30 ms (in-process) | 800 | +25 Elo [+7, +43] |
 | 3 000 nodes (the node limit the data was generated at) | 1 000 | +6 Elo [-10, +22] |
-| 40 ms through UCI processes | see `docs/BENCHMARKS.md` | |
+| 40 ms through two UCI engine processes (`EvalWeights=neutral` on one side) | 800 | +30 Elo [+12, +49] |
 
 The gain is clear when the search is deeper than the one that produced the data and
 not measurable at 3 000 nodes. That is what one would expect if the tuned
