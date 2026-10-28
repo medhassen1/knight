@@ -33,21 +33,41 @@ hard   = min(5 * soft, 2/5 * usable)       (always below usable)
 ## Between iterations
 
 After each completed iteration the soft limit is scaled by the state of the
-search and compared with the time used:
+search and compared with the time used. The `Time Feedback` option picks how:
 
-| Situation | Effect on the soft limit |
-| --- | --- |
-| The best move changed this iteration | +30% |
-| Same best move for 3, 5 or 8+ iterations | -20%, -35%, -45% |
-| The score fell since the last iteration | + the drop in centipawns, at most +60% |
+| Mode | Best move changed this iteration | Score fell since the last iteration | Best move stable for 3, 5, 8+ iterations | Easy-move stop |
+| --- | --- | --- | --- | --- |
+| `off` | nothing | nothing | nothing | no |
+| `stretch` (default) | +30% | + the drop in centipawns, at most +60% | nothing | no |
+| `full` | +30% | + the drop, at most +60% | -20%, -35%, -45% | yes |
 
 A new iteration is only started when less than 55% of the scaled soft limit has
-been used (an iteration costs about twice the previous one). The search also
-stops early when:
+been used (an iteration costs about twice the previous one). In every mode the
+search also stops at once when the root has a single legal move. In `full` mode
+it additionally stops when the best move has been stable for five iterations,
+the score is not dropping and 30% of the scaled soft limit is used (an "easy
+move").
 
-- the root has a single legal move (no time is spent thinking);
-- the best move has been stable for five iterations, the score is not
-  dropping, and 30% of the scaled soft limit is used (an "easy move").
+### What the measurements said
+
+The first version of this module was `full`, written from the usual folklore:
+think less when the move looks settled. It was measured, because only a match can
+say whether it helps. Same engine on both sides, 2 seconds plus 0.02 per move,
+four random opening plies, 800 games per row, 95% intervals:
+
+| A | B | Result for A |
+| --- | --- | --- |
+| `full` | `off` | -18 Elo [-36, 0] (and -22 [-40, -4] in a first run) |
+| `stretch` | `off` | +14 Elo [-4, +32] |
+| `full` | `stretch` | -27 Elo [-44, -9] |
+
+Shrinking the time of a move that looks settled loses strength in this engine,
+presumably because a best move that has been stable for several iterations is
+often overturned by the next one under late move reductions. Thinking longer when
+the position is unsettled does not hurt and probably helps, so `stretch` is the
+default; `full` stays available for experiments. The `stretch` advantage over
+`off` is within the noise of one 800-game run (see `docs/BENCHMARKS.md` for a
+larger confirmation).
 
 ## Pondering
 
