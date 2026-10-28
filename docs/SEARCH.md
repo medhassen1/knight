@@ -174,6 +174,21 @@ and return its result if it is still at or below alpha.
 **Internal iterative reduction (`iir`, off).** With no hash move at depth 4 or
 more, search one ply shallower.
 
+## Speed after day 3
+
+Day 3 left the search at about 2.0 million nodes per second at depth 11. Three
+changes since then speed it up without altering the tree: node counts for the same
+weights are identical before and after (1 245 740 nodes at depth 11 with the
+neutral weights), which `tests/guards.sh` and the fingerprint tests would catch
+if one of them were wrong.
+
+- **Magic bitboards** replaced the ray loops for rooks, bishops and queens: about 15%.
+- **The evaluation cache** removed roughly a third of the evaluations: about 7%.
+- **Prefetching the table slot** of the child as soon as a move is made: about 6-9%.
+
+The exact figures are in `docs/BENCHMARKS.md`, measured together, since timings
+drift between runs on a shared machine.
+
 ## Always on
 
 - Mate-distance pruning and mate scores stored relative to the node.
