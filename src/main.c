@@ -31,6 +31,9 @@ static void usage(void) {
            "      --a-off TERMS  --b-off TERMS   switch off terms, e.g. mobility,king,scale\n"
            "      --a-features LIST  --b-features LIST   search techniques, e.g. all,-lmr or none\n"
            "      --a-weights FILE  --b-weights FILE   per-term evaluation weights (from `knight tune`)\n"
+           "      --engine-a CMD --engine-b CMD   play two UCI engine processes against each other\n"
+           "      --option-a Name=Value  --option-b Name=Value   UCI options for them (repeatable)\n"
+           "      --tc BASE+INC     clock in seconds for engine matches, e.g. 10+0.1\n"
            "      --concurrency N   play N games at once in worker processes\n"
            "      --pgn FILE        write every game as PGN\n"
            "      --sprt ELO0 ELO1 [--alpha A] [--beta B] [--sprt-min-games N]   stop when the SPRT decides\n"
@@ -90,6 +93,28 @@ static int cmd_match(int argc, char **argv) {
             cfg.seed = strtoull(v, NULL, 10);
         } else if (strcmp(a, "--plies") == 0) {
             cfg.max_plies = atoi(v);
+        } else if (strcmp(a, "--engine-a") == 0) {
+            cfg.engine_a = v;
+        } else if (strcmp(a, "--engine-b") == 0) {
+            cfg.engine_b = v;
+        } else if (strcmp(a, "--option-a") == 0 || strcmp(a, "--option-b") == 0) {
+            bool is_a = strcmp(a, "--option-a") == 0;
+            int *count = is_a ? &cfg.n_options_a : &cfg.n_options_b;
+            if (*count >= 8) {
+                fprintf(stderr, "error: at most 8 %s options\n", a);
+                return 2;
+            }
+            (is_a ? cfg.options_a : cfg.options_b)[(*count)++] = v;
+        } else if (strcmp(a, "--tc") == 0) {
+            /* --tc BASE+INC in seconds, for example 10+0.1 */
+            double base = 0, inc = 0;
+            if (sscanf(v, "%lf+%lf", &base, &inc) < 1 || base <= 0 || inc < 0) {
+                fprintf(stderr, "error: --tc needs BASE+INC in seconds, such as 10+0.1\n");
+                return 2;
+            }
+            cfg.tc_base_ms = (long)(base * 1000.0);
+            cfg.tc_inc_ms = (long)(inc * 1000.0);
+            cfg.depth = 0;
         } else if (strcmp(a, "--concurrency") == 0) {
             cfg.concurrency = atoi(v);
         } else if (strcmp(a, "--pgn") == 0) {
@@ -156,7 +181,15 @@ static int cmd_match(int argc, char **argv) {
             return 2;
         }
     }
-    if (cfg.games < 1 || cfg.max_plies < 2 || (!cfg.depth && !cfg.nodes && !cfg.movetime)) {
+    if ((cfg.engine_a != NULL) != (cfg.engine_b != NULL)) {
+        fprintf(stderr, "error: --engine-a and --engine-b must be given together\n");
+        return 2;
+    }
+    if (cfg.tc_base_ms && !cfg.engine_a) {
+        fprintf(stderr, "error: --tc applies to engine matches (--engine-a/--engine-b)\n");
+        return 2;
+    }
+    if (cfg.games < 1 || cfg.max_plies < 2 || (!cfg.depth && !cfg.nodes && !cfg.movetime && !cfg.tc_base_ms)) {
         fprintf(stderr, "error: need at least one game and a depth, node or time limit\n");
         return 2;
     }
