@@ -10,7 +10,7 @@ LIBSRC  := $(filter-out src/main.c,$(wildcard src/*.c))
 LIBOBJ  := $(LIBSRC:src/%.c=build/%.o)
 LDLIBS  := -lm
 
-.PHONY: all test debug san clean bench
+.PHONY: all test guard debug san clean bench
 all: knight
 
 knight: $(LIBOBJ) build/main.o
@@ -31,10 +31,14 @@ test: knight tests/run_tests
 	sh tests/cli_test.sh ./knight
 	sh tests/uci_robust.sh ./knight
 	sh tests/uci_book.sh ./knight
+	sh tests/guards.sh ./knight
 
 debug:
 	$(MAKE) clean
 	$(MAKE) CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g $(POPCNT) -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc" test
+
+guard: knight
+	sh tests/guards.sh ./knight
 
 bench: knight
 	./knight bench
