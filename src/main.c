@@ -21,7 +21,7 @@ static void usage(void) {
            "  knight                      speak UCI on stdin/stdout\n"
            "  knight perft N [FEN]        count leaf nodes to depth N\n"
            "  knight divide N [FEN]       per-move perft breakdown\n"
-           "  knight bench [DEPTH] [--features LIST]   fixed-depth search benchmark (default 6)\n"
+           "  knight bench [DEPTH] [--features LIST] [--weights W]   fixed-depth search benchmark (default 6)\n"
            "  knight selfplay [MS] [PLY]  engine plays itself (default 100 ms, 120 plies)\n"
            "  knight eval FEN             evaluation of a position, term by term\n"
            "  knight match [options]      play one evaluation against another\n"
@@ -322,7 +322,15 @@ int main(int argc, char **argv) {
     } else if (strcmp(cmd, "bench") == 0) {
         int depth = 6;
         for (int i = 2; i < argc; i++) {
-            if (strcmp(argv[i], "--features") == 0 && i + 1 < argc) {
+            if (strcmp(argv[i], "--weights") == 0 && i + 1 < argc) {
+                EvalWeights bw;
+                char werr[200];
+                if (!load_weights_arg(argv[++i], &bw, werr, sizeof werr)) {
+                    fprintf(stderr, "error: %s\n", werr);
+                    return 2;
+                }
+                eval_set_weights(&bw);
+            } else if (strcmp(argv[i], "--features") == 0 && i + 1 < argc) {
                 unsigned mask;
                 if (!search_parse_features(argv[++i], &mask)) {
                     fprintf(stderr, "error: unknown search feature in '%s'\n", argv[i]);
