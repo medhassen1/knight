@@ -13,21 +13,19 @@
 
 #include "util.h"
 
-bool uci_engine_send(UciEngine *e, const char *line) {
-    size_t n = strlen(line);
-    char msg[1024];
-    if (n + 2 > sizeof msg) return false;
-    memcpy(msg, line, n);
-    msg[n++] = '\n';
+static bool write_all(int fd, const char *data, size_t n) {
     size_t off = 0;
     while (off < n) {
-        ssize_t k = write(e->to_fd, msg + off, n - off);
+        ssize_t k = write(fd, data + off, n - off);
         if (k < 0 && errno == EINTR) continue;
         if (k <= 0) return false;
         off += (size_t)k;
     }
     return true;
 }
+
+/* A line of any length: a position with hundreds of moves is several kilobytes. */
+bool uci_engine_send(UciEngine *e, const char *line) { return write_all(e->to_fd, line, strlen(line)) && write_all(e->to_fd, "\n", 1); }
 
 int uci_engine_read_line(UciEngine *e, char *line, size_t n, long timeout_ms) {
     long deadline = now_ms() + timeout_ms;
@@ -146,14 +144,17 @@ bool uci_engine_ready(UciEngine *e, long timeout_ms) {
 bool uci_engine_new_game(UciEngine *e) { return uci_engine_send(e, "ucinewgame") && uci_engine_ready(e, 10000); }
 
 bool uci_engine_search(UciEngine *e, const char *moves, const UciGo *go, long timeout_ms, char *best, size_t best_len, int *score_cp, char *err, size_t err_len) {
-    char cmd[2048];
-    if (strlen(moves) + 40 >= sizeof cmd) {
-        snprintf(err, err_len, "move list too long");
+    size_t cmd_len = strlen(moves) + 40;
+    char *cmd = malloc(cmd_len);
+    if (!cmd) {
+        snprintf(err, err_len, "out of memory");
         return false;
     }
-    if (moves[0]) snprintf(cmd, sizeof cmd, "position startpos moves %s", moves);
-    else snprintf(cmd, sizeof cmd, "position startpos");
-    if (!uci_engine_send(e, cmd)) {
+    if (moves[0]) snprintf(cmd, cmd_len, "position startpos moves %s", moves);
+    else snprintf(cmd, cmd_len, "position startpos");
+    bool sent = uci_engine_send(e, cmd);
+    free(cmd);
+    if (!sent) {
         snprintf(err, err_len, "engine closed its input");
         return false;
     }
