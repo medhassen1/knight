@@ -1,8 +1,17 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0] - 2026-10-29
 
-### Day 4: playing real games
+First release. The engine, its test tools and the measurements behind them are
+described day by day below; the short version, from `docs/BENCHMARKS.md`:
+the final build beats the day-1 engine by +295 Elo [+257, +339] (400 games,
+40 ms per move), searches about 2.4 million nodes per second, passes perft for
+six reference positions and runs 697 000 unit-test checks plus five script
+suites, also under AddressSanitizer and UBSan. Release archives contain the
+binary, the opening book, the documents and a man page.
+
+
+### Day 4: playing real games (and day 5: release)
 - **Time management** (`src/timeman.c`, `docs/TIME.md`): soft and hard limits from
   the clock, increment, `movestogo` and a `Move Overhead` option (default 30 ms);
   panic mode; early stop for forced moves; and an optional `Time Feedback`
@@ -42,6 +51,11 @@
 - **Regression guards** (`tests/guards.sh`, `make guard`): published perft counts
   for six positions, the benchmark fingerprints for neutral and shipped weights,
   and loose speed floors.
+- **Release** (day 5): benchmark and Elo history in `docs/BENCHMARKS.md`
+  (`scripts/ladder.sh`, `scripts/bench_table.sh`), a rewritten README, a man page,
+  `scripts/check_docs.sh`, CI with gcc and clang under `-Werror`, a sanitizer job,
+  a documentation job and a packaged-archive check, and a tag-triggered release
+  workflow (`scripts/package.sh`).
 - Behaviour changes: the engine starts with the tuned weights, so benchmark node
   counts changed (depth 6: 63 201 with neutral weights, 52 352 shipped); `go
   movetime M` searches for about `M` minus the overhead.
