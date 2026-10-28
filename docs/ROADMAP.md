@@ -43,7 +43,7 @@ push.
 - [x] Search tests against an exhaustive mate oracle, benchmark fingerprint, Win At Chess suite
 
 ## Day 4: playing real games
-- [x] Time management: soft and hard limits from the clock, increment and moves to go; stretching and shrinking by best-move stability and score drops; panic mode; forced moves; never flags in simulated and real-clock games
+- [x] Time management: soft and hard limits from the clock, increment and moves to go; panic mode; optional search-state feedback (measured, off by default); forced moves; never flags in simulated and real-clock games
 - [x] Pondering (`go ponder`, `ponderhit`, a ponder move in `bestmove`) and a `Move Overhead` option
 - [x] UCI hardening: strict number parsing, malformed `go` and `setoption`, over-long lines, unterminated last line, binary noise, hostile `position` input
 - [x] Opening book: own binary format, `knight book build|probe|info`, weighted seeded picks, `OwnBook`/`BookFile`/`Book Seed`, 87 bundled lines
@@ -53,6 +53,7 @@ push.
 - [x] Regression guards: published perft counts, benchmark fingerprints and speed floors on the built binary
 
 ## Day 5: release
-- [ ] Benchmarks and nodes-per-second history
-- [ ] Documentation pass
-- [ ] CI matrix and release builds
+- [x] Benchmarks, nodes-per-second history and the Elo ladder across all four builds (`docs/BENCHMARKS.md`, `scripts/ladder.sh`, `scripts/bench_table.sh`)
+- [x] Documentation pass: README, architecture, search, evaluation, time, book, match, tuning, UCI notes and a man page
+- [x] CI matrix (gcc and clang with `-Werror`, sanitizers, docs checks, release archive) and a tag-triggered release workflow
+- [x] Version 0.1.0 changelog
