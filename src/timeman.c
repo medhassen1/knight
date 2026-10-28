@@ -3,10 +3,10 @@
 #define DEFAULT_MOVES_TO_GO 28
 #define MAX_MOVES_TO_GO 50
 
-static bool feedback_on = true;
+static TimeFeedbackMode feedback_mode = TM_FEEDBACK_FULL;
 
-void timeman_set_feedback(bool on) { feedback_on = on; }
-bool timeman_feedback(void) { return feedback_on; }
+void timeman_set_feedback(TimeFeedbackMode mode) { feedback_mode = mode; }
+TimeFeedbackMode timeman_feedback(void) { return feedback_mode; }
 
 static long clampl(long v, long lo, long hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
@@ -58,15 +58,17 @@ TimeBudget timeman_allocate(const TimeRequest *req) {
 
 long timeman_scaled_soft(const TimeBudget *b, const TimeFeedback *f) {
     if (b->hard_ms == 0) return 0;
-    if (b->fixed || !feedback_on) return b->soft_ms;
+    if (b->fixed || feedback_mode == TM_FEEDBACK_OFF) return b->soft_ms;
     long soft = b->soft_ms;
     /* Percent factor: shrink when the best move has been stable, stretch when
      * the score is falling or the best move keeps changing. */
     int pct = 100;
     if (f->stable == 0) pct += 30;
-    else if (f->stable >= 8) pct -= 45;
-    else if (f->stable >= 5) pct -= 35;
-    else if (f->stable >= 3) pct -= 20;
+    else if (feedback_mode == TM_FEEDBACK_FULL) {
+        if (f->stable >= 8) pct -= 45;
+        else if (f->stable >= 5) pct -= 35;
+        else if (f->stable >= 3) pct -= 20;
+    }
     if (f->score_drop > 0) pct += f->score_drop > 60 ? 60 : f->score_drop;
     soft = soft * pct / 100;
     return soft > b->hard_ms ? b->hard_ms : (soft < 1 ? 1 : soft);
@@ -81,6 +83,6 @@ bool timeman_should_stop(const TimeBudget *b, const TimeFeedback *f, long elapse
      * more than ~55% of the soft limit spent would likely be cut off. */
     if (elapsed_ms * 100 >= soft * 55) return true;
     /* Easy move: the same move for many iterations and a steady score. */
-    if (feedback_on && f->stable >= 5 && f->score_drop <= 0 && elapsed_ms * 100 >= soft * 30) return true;
+    if (feedback_mode == TM_FEEDBACK_FULL && f->stable >= 5 && f->score_drop <= 0 && elapsed_ms * 100 >= soft * 30) return true;
     return false;
 }

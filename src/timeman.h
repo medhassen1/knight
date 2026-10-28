@@ -38,11 +38,17 @@ typedef struct {
     int legal_moves;   /* number of legal moves at the root */
 } TimeFeedback;
 
-/* Switch the search-state feedback off to measure what it is worth: with it off
- * the soft limit is never scaled and the "easy move" stop is disabled; the forced
- * move shortcut and the 55% rule stay. On by default. */
-void timeman_set_feedback(bool on);
-bool timeman_feedback(void);
+/* How the search state may change the thinking time:
+ *   OFF     never: the soft limit is used as computed;
+ *   STRETCH think longer when the best move keeps changing or the score drops,
+ *           never shorter;
+ *   FULL    also think less when the best move is stable, and stop early on an
+ *           "easy" move.
+ * The forced-move shortcut and the 55% rule apply in every mode. */
+typedef enum { TM_FEEDBACK_OFF, TM_FEEDBACK_STRETCH, TM_FEEDBACK_FULL } TimeFeedbackMode;
+
+void timeman_set_feedback(TimeFeedbackMode mode);
+TimeFeedbackMode timeman_feedback(void);
 
 /* The soft limit scaled for the current search state, never above the hard limit. */
 long timeman_scaled_soft(const TimeBudget *b, const TimeFeedback *f);
