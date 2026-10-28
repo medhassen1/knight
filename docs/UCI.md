@@ -34,6 +34,8 @@ Unknown commands are ignored, as the protocol asks.
 | `Clear Hash` | button | Empties the transposition table. |
 | `Threads` | spin 1 | Accepted and ignored with an `info string` note: the engine searches with one thread. |
 | `Move Overhead` | spin 30, 0 to 5000 | Milliseconds kept back on every move for GUI and pipe latency. |
+| `Time Feedback` | check true | Stretch or shrink the thinking time by best-move stability and score drops ([TIME.md](TIME.md)). Off only for measuring what the feedback is worth. |
+| `EvalWeights` | string `shipped` | Per-term evaluation weights: `shipped`, `neutral` or a weight file ([EVAL.md](EVAL.md)). A file that cannot be read is reported and the weights stay as they were. |
 | `Ponder` | check false | When on, `bestmove` carries a `ponder` move for GUIs that ponder. |
 | `OwnBook` | check false | Play from the opening book while the position is in it ([BOOK.md](BOOK.md)). |
 | `BookFile` | string `<default>` | Book to use. `<default>` looks for `book/knight.kbk` in the working directory, then next to the executable. A named file that does not exist is reported, never replaced by the default. |
