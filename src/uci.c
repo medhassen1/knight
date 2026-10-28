@@ -277,6 +277,10 @@ static void cmd_setoption(char *args) {
         if (parse_long(value, &ms)) opt_move_overhead = ms < 0 ? 0 : (ms > 5000 ? 5000 : ms);
         return;
     }
+    if (strcmp(name, "Time Feedback") == 0 && value) {
+        timeman_set_feedback(strcmp(value, "false") != 0);
+        return;
+    }
     if (strcmp(name, "Ponder") == 0 && value) {
         opt_ponder = strcmp(value, "true") == 0;
         return;
@@ -328,6 +332,7 @@ static void handle_line(Position *p, char *line) {
         printf("option name Clear Hash type button\n");
         printf("option name Move Overhead type spin default %d min 0 max 5000\n", DEFAULT_MOVE_OVERHEAD);
         printf("option name Ponder type check default false\n");
+        printf("option name Time Feedback type check default true\n");
         printf("option name EvalWeights type string default shipped\n");
         printf("option name OwnBook type check default false\n");
         printf("option name BookFile type string default <default>\n");
