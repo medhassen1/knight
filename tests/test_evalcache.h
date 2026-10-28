@@ -64,7 +64,7 @@ static void test_eval_cache_counts_hits(void) {
 
 static void test_eval_cache_is_cleared_when_settings_change(void) {
     static Position p;
-    CHECK(pos_set_fen(&p, "r2q1rk1/ppp2ppp/2np1n2/2b1p1B1/2B1P1b1/2NP1N2/PPP2PPP/R2Q1RK1 w - - 4 8"));
+    CHECK(pos_set_fen(&p, "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 4 4"));
     EvalWeights saved, w;
     eval_get_weights(&saved);
     eval_weights_default(&w);
