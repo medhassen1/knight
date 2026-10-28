@@ -69,7 +69,7 @@ unsigned eval_get_disabled_terms(void);
  * the term before the totals are formed. 100 everywhere (the default) leaves
  * the evaluation exactly as written. The tuner searches over these. */
 #define EVAL_WEIGHT_MIN 0
-#define EVAL_WEIGHT_MAX 400
+#define EVAL_WEIGHT_MAX 800
 typedef struct {
     int mg[TERM_COUNT];
     int eg[TERM_COUNT];
