@@ -340,7 +340,7 @@ static void handle_line(Position *p, char *line) {
         printf("option name Clear Hash type button\n");
         printf("option name Move Overhead type spin default %d min 0 max 5000\n", DEFAULT_MOVE_OVERHEAD);
         printf("option name Ponder type check default false\n");
-        printf("option name Time Feedback type combo default full var off var stretch var full\n");
+        printf("option name Time Feedback type combo default stretch var off var stretch var full\n");
         printf("option name EvalWeights type string default shipped\n");
         printf("option name OwnBook type check default false\n");
         printf("option name BookFile type string default <default>\n");

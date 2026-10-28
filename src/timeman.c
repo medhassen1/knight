@@ -3,7 +3,7 @@
 #define DEFAULT_MOVES_TO_GO 28
 #define MAX_MOVES_TO_GO 50
 
-static TimeFeedbackMode feedback_mode = TM_FEEDBACK_FULL;
+static TimeFeedbackMode feedback_mode = TM_FEEDBACK_STRETCH;
 
 void timeman_set_feedback(TimeFeedbackMode mode) { feedback_mode = mode; }
 TimeFeedbackMode timeman_feedback(void) { return feedback_mode; }
