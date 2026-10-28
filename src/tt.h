@@ -31,6 +31,9 @@ size_t tt_entries(void);
  * be replaced first. */
 void tt_new_search(void);
 
+/* Ask the CPU to start loading the bucket for key. */
+void tt_prefetch(uint64_t key);
+
 /* Returns the entry for key or NULL on a miss. */
 const TTEntry *tt_probe(uint64_t key);
 

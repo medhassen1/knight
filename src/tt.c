@@ -39,6 +39,10 @@ void tt_new_search(void) { generation = (generation + 1) & 63; }
 
 static inline TTEntry *bucket_of(uint64_t key) { return &table[(key & mask) * TT_BUCKET]; }
 
+void tt_prefetch(uint64_t key) {
+    if (table) __builtin_prefetch(bucket_of(key));
+}
+
 const TTEntry *tt_probe(uint64_t key) {
     if (!table) return NULL;
     const TTEntry *b = bucket_of(key);
