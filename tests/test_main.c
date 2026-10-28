@@ -25,6 +25,9 @@ int main(void) {
     RUN(test_fen_round_trip);
     RUN(test_fen_rejects_garbage);
     RUN(test_castling_rights_follow_pieces);
+    RUN(test_magic_tables_match_the_reference_rays);
+    RUN(test_magic_tables_ignore_irrelevant_bits);
+    RUN(test_magic_search_finds_a_valid_constant);
     RUN(test_make_unmake_restores_everything);
     RUN(test_incremental_hash_matches_recompute);
     RUN(test_transpositions_share_a_hash);
