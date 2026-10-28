@@ -43,10 +43,14 @@ push.
 - [x] Search tests against an exhaustive mate oracle, benchmark fingerprint, Win At Chess suite
 
 ## Day 4: playing real games
-- [ ] Time management using increment, moves to go and search stability
-- [ ] Opening book (polyglot-style or a built-in line table)
-- [ ] Texel-style tuning harness for evaluation weights
-- [ ] SPRT-style stopping rule for the match runner (the runner itself exists)
+- [x] Time management: soft and hard limits from the clock, increment and moves to go; stretching and shrinking by best-move stability and score drops; panic mode; forced moves; never flags in simulated and real-clock games
+- [x] Pondering (`go ponder`, `ponderhit`, a ponder move in `bestmove`) and a `Move Overhead` option
+- [x] UCI hardening: strict number parsing, malformed `go` and `setoption`, over-long lines, unterminated last line, binary noise, hostile `position` input
+- [x] Opening book: own binary format, `knight book build|probe|info`, weighted seeded picks, `OwnBook`/`BookFile`/`Book Seed`, 87 bundled lines
+- [x] Match runner: SPRT stopping rule, parallel worker processes, PGN output, per-player evaluation weights, and UCI engine processes with real clocks
+- [x] Texel-style tuning of per-term evaluation weights: `knight datagen`, `knight tune`, held-out data and regularisation; tuned table shipped after matches confirmed it
+- [x] Speed: magic bitboards, an evaluation result cache and a table prefetch (same node counts, about 25-35% faster)
+- [x] Regression guards: published perft counts, benchmark fingerprints and speed floors on the built binary
 
 ## Day 5: release
 - [ ] Benchmarks and nodes-per-second history
