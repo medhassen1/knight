@@ -18,8 +18,6 @@ if [ "$1" = "-n" ]; then rounds=$2; shift 2; fi
 [ $# -ge 1 ] || { echo "usage: $0 [-n ROUNDS] LABEL=BINARY[:EXTRA ARGS] ..." >&2; exit 2; }
 
 KIWI="r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
-labels=""
-for spec in "$@"; do labels="$labels ${spec%%=*}"; done
 
 best_ms() { # echo the smallest wall time in ms over $rounds runs of "$@"
     best=
@@ -47,27 +45,35 @@ done
 echo
 echo "| build | bench 11 nodes | best time (ms) | Mnodes/s |"
 echo "| --- | ---: | ---: | ---: |"
-# interleave: round-robin across builds, keep each build's best nps
+# interleave: round-robin across builds, keep each build's best nps. Files are
+# keyed by position in the argument list so labels may contain anything.
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 r=0
 while [ $r -lt $rounds ]; do
+    i=0
     for spec in "$@"; do
-        label=${spec%%=*}; rest=${spec#*=}; bin=${rest%%:*}
+        rest=${spec#*=}; bin=${rest%%:*}
         extra=""; case "$rest" in *:*) extra=${rest#*:} ;; esac
         # shellcheck disable=SC2086
         out=$("$bin" bench 11 $extra)
         nodes=$(echo "$out" | sed -n 's/^nodes: //p'); nps=$(echo "$out" | sed -n 's/^nps: //p'); ms=$(echo "$out" | sed -n 's/^time: \([0-9]*\) ms/\1/p')
-        echo "$nodes" > "$tmp/$label.nodes"
-        old=$(cat "$tmp/$label.nps" 2>/dev/null || echo 0)
-        if [ "$nps" -gt "$old" ]; then echo "$nps" > "$tmp/$label.nps"; echo "$ms" > "$tmp/$label.ms"; fi
+        echo "$nodes" > "$tmp/$i.nodes"
+        old=$(cat "$tmp/$i.nps" 2>/dev/null || echo 0)
+        if [ "$nps" -gt "$old" ]; then echo "$nps" > "$tmp/$i.nps"; echo "$ms" > "$tmp/$i.ms"; fi
+        i=$((i + 1))
     done
     r=$((r + 1))
 done
-for label in $labels; do
-    awk -v l="$label" -v n="$(cat "$tmp/$label.nodes")" -v ms="$(cat "$tmp/$label.ms")" -v nps="$(cat "$tmp/$label.nps")" \
+i=0
+for spec in "$@"; do
+    label=${spec%%=*}
+    awk -v l="$label" -v n="$(cat "$tmp/$i.nodes")" -v ms="$(cat "$tmp/$i.ms")" -v nps="$(cat "$tmp/$i.nps")" \
         'BEGIN { printf "| %s | %d | %d | %.2f |\n", l, n, ms, nps / 1e6 }'
+    i=$((i + 1))
 done
-first=$(cat "$tmp/$(echo $labels | cut -d' ' -f1).nodes")
-for label in $labels; do
-    [ "$(cat "$tmp/$label.nodes")" = "$first" ] || echo "note: $label searched a different tree ($(cat "$tmp/$label.nodes") nodes)" >&2
+first=$(cat "$tmp/0.nodes")
+i=0
+for spec in "$@"; do
+    [ "$(cat "$tmp/$i.nodes")" = "$first" ] || echo "note: ${spec%%=*} searched a different tree ($(cat "$tmp/$i.nodes") nodes)" >&2
+    i=$((i + 1))
 done
