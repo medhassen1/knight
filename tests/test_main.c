@@ -15,6 +15,7 @@
 #include "test_runner.h"
 #include "test_weights.h"
 #include "test_datagen.h"
+#include "test_tune.h"
 
 int main(void) {
     engine_init();
@@ -165,6 +166,16 @@ int main(void) {
     RUN(test_datagen_game_is_deterministic_and_well_formed);
     RUN(test_datagen_run_is_independent_of_the_worker_count);
     RUN(test_datagen_reports_unwritable_output);
+
+    RUN(test_tune_model_matches_the_engine_evaluation);
+    RUN(test_tune_fit_k_recovers_the_planted_constant);
+    RUN(test_tune_recovers_planted_weights);
+    RUN(test_tune_leaves_correct_weights_alone);
+    RUN(test_tune_term_mask_limits_the_search);
+    RUN(test_tune_regularisation_pulls_towards_the_default);
+    RUN(test_tune_refuses_tiny_data_sets);
+    RUN(test_tune_loads_files_and_skips_bad_lines);
+    RUN(test_tune_does_not_disturb_global_evaluation_state);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
