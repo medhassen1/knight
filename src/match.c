@@ -60,10 +60,6 @@ void match_summarize(MatchResult *r) {
     r->elo_high = elo_from_score(r->score + 1.96 * se);
 }
 
-/* Winning scores this large for this many plies in a row end the game early. */
-#define ADJUDICATE_SCORE 900
-#define ADJUDICATE_PLIES 6
-
 static void record_finish(PgnGame *rec, GameOutcome o, bool a_is_white, const char *reason) {
     if (!rec) return;
     const char *res = o == GAME_DRAW ? "1/2-1/2" : ((o == GAME_A_WINS) == a_is_white ? "1-0" : "0-1");
@@ -175,6 +171,16 @@ bool match_start_position(const MatchConfig *cfg, int game, Position *out) {
 
 static const char *mode_name(EvalMode m) { return m == EVAL_FULL ? "full" : "classic"; }
 
+/* Player names for engine matches, filled in before any worker starts. */
+static char duel_name_a[64], duel_name_b[64];
+
+static bool is_duel(const MatchConfig *cfg) { return cfg->engine_a && cfg->engine_b; }
+
+static const char *player_name(const MatchConfig *cfg, bool is_a) {
+    if (is_duel(cfg)) return is_a ? duel_name_a : duel_name_b;
+    return mode_name(is_a ? cfg->a : cfg->b);
+}
+
 /* A finished game as sent from a worker to the parent. */
 typedef struct {
     int32_t game;
@@ -200,14 +206,15 @@ static void play_one(const MatchConfig *cfg, int g, WireMsg *msg, char *pgn, siz
         pgn[0] = 0;
         return;
     }
-    FILE *moves = (cfg->print_moves && cfg->concurrency <= 1) ? stdout : NULL;
+    FILE *moves = (cfg->print_moves && cfg->concurrency <= 1 && !is_duel(cfg)) ? stdout : NULL;
     if (moves) fprintf(moves, "\n[game %d] ", g + 1);
-    GameOutcome o = play_match_game(&start, a_white, cfg, msg->reason, sizeof msg->reason, moves, &rec);
+    GameOutcome o = is_duel(cfg) ? duel_play_game(&start, a_white, cfg, msg->reason, sizeof msg->reason, &rec)
+                                 : play_match_game(&start, a_white, cfg, msg->reason, sizeof msg->reason, moves, &rec);
     if (moves) fprintf(moves, "\n");
     msg->outcome = o;
     rec.round = g + 1;
     pgn_today(rec.date, sizeof rec.date);
-    snprintf(rec.event, sizeof rec.event, "Knight match %s vs %s", mode_name(cfg->a), mode_name(cfg->b));
+    snprintf(rec.event, sizeof rec.event, "Knight match %.18s vs %.18s", player_name(cfg, true), player_name(cfg, false));
     int n = pgn_format(&rec, pgn, pgn_cap);
     if (n < 0) pgn[0] = 0;
 }
@@ -269,9 +276,16 @@ static bool write_full(int fd, const void *buf, size_t n) {
     return true;
 }
 
+static void worker_on_term(int sig) {
+    (void)sig;
+    duel_kill_all(); /* do not leave engine processes behind */
+    _exit(0);
+}
+
 /* Worker w plays the pairs w, w+N, w+2N, ... and reports each game down fd. */
 static void worker_main(const MatchConfig *cfg, int w, int fd) {
     static char pgn[PGN_BUF_BYTES];
+    signal(SIGTERM, worker_on_term);
     for (int pair = w; 2 * pair < cfg->games; pair += cfg->concurrency) {
         for (int k = 0; k < 2; k++) {
             int g = 2 * pair + k;
@@ -279,9 +293,13 @@ static void worker_main(const MatchConfig *cfg, int w, int fd) {
             WireMsg msg;
             play_one(cfg, g, &msg, pgn, sizeof pgn);
             msg.pgn_len = (uint32_t)strlen(pgn);
-            if (!write_full(fd, &msg, sizeof msg) || !write_full(fd, pgn, msg.pgn_len)) _exit(1);
+            if (!write_full(fd, &msg, sizeof msg) || !write_full(fd, pgn, msg.pgn_len)) {
+                duel_shutdown();
+                _exit(1);
+            }
         }
     }
+    duel_shutdown();
     _exit(0);
 }
 
@@ -359,10 +377,22 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
         t.pgn = fopen(cfg->pgn_path, "w");
         if (!t.pgn) fprintf(out, "warning: cannot write %s: %s\n", cfg->pgn_path, strerror(errno));
     }
-    fprintf(out, "match: %s vs %s, ", mode_name(cfg->a), mode_name(cfg->b));
+    if (is_duel(cfg)) {
+        char err[200] = "";
+        if (!duel_preflight(cfg, duel_name_a, duel_name_b, sizeof duel_name_a, err, sizeof err)) {
+            fprintf(out, "error: %s\n", err);
+            if (t.pgn) fclose(t.pgn);
+            MatchResult none;
+            memset(&none, 0, sizeof none);
+            match_summarize(&none);
+            return none;
+        }
+    }
+    fprintf(out, "match: %s vs %s, ", player_name(cfg, true), player_name(cfg, false));
     if (cfg->depth) fprintf(out, "depth %d, ", cfg->depth);
     if (cfg->nodes) fprintf(out, "%llu nodes, ", (unsigned long long)cfg->nodes);
     if (cfg->movetime) fprintf(out, "%ld ms/move, ", cfg->movetime);
+    if (cfg->tc_base_ms) fprintf(out, "clock %.1f+%.2f s, ", cfg->tc_base_ms / 1000.0, cfg->tc_inc_ms / 1000.0);
     fprintf(out, "%d games", cfg->games);
     if (cfg->concurrency > 1) fprintf(out, ", %d at a time", cfg->concurrency);
     fprintf(out, "\n");
@@ -409,6 +439,7 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
             play_one(cfg, g, &msg, pgn, sizeof pgn);
             tally_game(&t, &msg, pgn);
         }
+        duel_shutdown();
     }
     if (t.pgn) fclose(t.pgn);
 
@@ -417,7 +448,7 @@ MatchResult run_match(const MatchConfig *cfg, FILE *out) {
     res.verdict = t.res.verdict;
     res.llr = t.res.llr;
     fprintf(out, "\n%-8s %5s %5s %5s %7s %9s %s\n", "", "wins", "draws", "losses", "score", "elo", "95% interval");
-    fprintf(out, "%-8s %5d %5d %5d %6.1f%% %+9.0f [%+.0f, %+.0f]\n", mode_name(cfg->a), res.wins, res.draws, res.losses,
+    fprintf(out, "%-8.8s %5d %5d %5d %6.1f%% %+9.0f [%+.0f, %+.0f]\n", player_name(cfg, true), res.wins, res.draws, res.losses,
             res.score * 100.0, res.elo, res.elo_low, res.elo_high);
     if (cfg->use_sprt) {
         double lo, hi;
