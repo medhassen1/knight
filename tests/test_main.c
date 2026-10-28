@@ -124,7 +124,7 @@ int main(void) {
     RUN(test_time_panic_mode_thinks_quickly);
     RUN(test_time_soft_limit_responds_to_feedback);
     RUN(test_time_stop_rules);
-    RUN(test_time_feedback_switch);
+    RUN(test_time_feedback_modes);
     RUN(test_time_simulated_clock_never_flags);
     RUN(test_time_real_search_respects_its_clock);
     RUN(test_time_forced_move_is_instant);

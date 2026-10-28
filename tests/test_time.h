@@ -98,23 +98,30 @@ static void test_time_stop_rules(void) {
     CHECK(!timeman_should_stop(&b, &dropping, soft_easy * 35 / 100));
 }
 
-static void test_time_feedback_switch(void) {
+static void test_time_feedback_modes(void) {
     TimeRequest r = req(0, 60000, 0, 0, 30);
     TimeBudget b = timeman_allocate(&r);
-    TimeFeedback steady = {8, 0, 30}, changing = {0, 0, 30};
-    CHECK(timeman_feedback());
-    long scaled_on = timeman_scaled_soft(&b, &steady);
-    CHECK(scaled_on < b.soft_ms);
-    CHECK(timeman_should_stop(&b, &steady, scaled_on * 35 / 100)); /* the easy-move stop */
-    timeman_set_feedback(false);
-    CHECK(!timeman_feedback());
+    TimeFeedback steady = {8, 0, 30}, changing = {0, 0, 30}, dropping = {2, 50, 30};
+    CHECK(timeman_feedback() == TM_FEEDBACK_FULL);
+    CHECK(timeman_scaled_soft(&b, &steady) < b.soft_ms);
+    CHECK(timeman_scaled_soft(&b, &changing) > b.soft_ms);
+    CHECK(timeman_should_stop(&b, &steady, timeman_scaled_soft(&b, &steady) * 35 / 100)); /* the easy-move stop */
+
+    timeman_set_feedback(TM_FEEDBACK_STRETCH);
+    CHECK(timeman_scaled_soft(&b, &steady) == b.soft_ms);      /* never shorter */
+    CHECK(timeman_scaled_soft(&b, &changing) > b.soft_ms);     /* but still longer when unsettled */
+    CHECK(timeman_scaled_soft(&b, &dropping) > b.soft_ms);
+    CHECK(!timeman_should_stop(&b, &steady, b.soft_ms * 35 / 100)); /* no easy-move stop */
+
+    timeman_set_feedback(TM_FEEDBACK_OFF);
     CHECK(timeman_scaled_soft(&b, &steady) == b.soft_ms);
     CHECK(timeman_scaled_soft(&b, &changing) == b.soft_ms);
-    CHECK(!timeman_should_stop(&b, &steady, b.soft_ms * 35 / 100));   /* no easy-move stop */
+    CHECK(timeman_scaled_soft(&b, &dropping) == b.soft_ms);
+    CHECK(!timeman_should_stop(&b, &steady, b.soft_ms * 35 / 100));
     CHECK(timeman_should_stop(&b, &steady, b.soft_ms * 55 / 100 + 1)); /* the 55% rule still applies */
     TimeFeedback forced = {0, 0, 1};
     CHECK(timeman_should_stop(&b, &forced, 0)); /* a forced move is still instant */
-    timeman_set_feedback(true);
+    timeman_set_feedback(TM_FEEDBACK_FULL);
 }
 
 /* A simulated game where every move uses the whole hard limit, the worst case
