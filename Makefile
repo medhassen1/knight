@@ -5,7 +5,9 @@ ARCH    := $(shell uname -m)
 ifeq ($(ARCH),x86_64)
 POPCNT  := -mpopcnt
 endif
-CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -O2 $(POPCNT) $(WARN) -Isrc
+# EXTRA_CFLAGS lets CI add -Werror without editing the file: make EXTRA_CFLAGS=-Werror
+EXTRA_CFLAGS ?=
+CFLAGS  := -std=c11 -D_POSIX_C_SOURCE=200809L -O2 $(POPCNT) $(WARN) -Isrc $(EXTRA_CFLAGS)
 LIBSRC  := $(filter-out src/main.c,$(wildcard src/*.c))
 LIBOBJ  := $(LIBSRC:src/%.c=build/%.o)
 LDLIBS  := -lm
@@ -35,7 +37,7 @@ test: knight tests/run_tests
 
 debug:
 	$(MAKE) clean
-	$(MAKE) CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g $(POPCNT) -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc" test
+	$(MAKE) CFLAGS="-std=c11 -D_POSIX_C_SOURCE=200809L -O1 -g $(POPCNT) -fsanitize=address,undefined -fno-omit-frame-pointer $(WARN) -Isrc $(EXTRA_CFLAGS)" test
 
 guard: knight
 	sh tests/guards.sh ./knight
