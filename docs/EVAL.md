@@ -11,15 +11,38 @@ Every term produces a middlegame score and an endgame score for each colour.
 The two are blended by the game phase and then scaled for drawish endgames:
 
 ```
-mg_total = sum over terms of (White mg - Black mg)
-eg_total = sum over terms of (White eg - Black eg)
+mg_total = sum over terms of (White mg - Black mg) * weight_mg[term] / 100
+eg_total = sum over terms of (White eg - Black eg) * weight_eg[term] / 100
 phase    = min(24, knights + bishops + 2 * rooks + 4 * queens, both sides)
 score    = (mg_total * phase + eg_total * (24 - phase)) / 24
 score    = score * scale / 64
 ```
 
 `knight eval FEN` (or `eval` in the UCI loop) prints every term, so any score
-can be traced to its cause.
+can be traced to its cause. The printed per-colour values already include the
+weights.
+
+## Weights
+
+Each term has a middlegame and an endgame **weight** in percent, applied to the
+term's value for both colours before the totals are formed. The engine ships a
+tuned table ([TUNING.md](TUNING.md)); `neutral` (100 everywhere) is the terms as
+written in the code, and a text file with one `term mg eg` line per term sets any
+other. `setoption name EvalWeights value neutral|shipped|FILE` changes them over
+UCI, `knight match --a-weights W --b-weights W` compares two sets, and
+`knight bench --weights W` measures the search under a set. The unit tests of
+individual terms run under the neutral weights so they describe the raw terms.
+
+## Result cache
+
+`evaluate()` keeps its results in a direct-mapped table of 65 536 entries keyed
+by the position hash (32 bits of the hash as a check, so an empty slot never
+matches). A search reaches the same position repeatedly by transposition: in
+`knight bench 10` 40% of the 707 000 evaluations were repeats and at depth 12
+about 30% of 1.9 million. The cache is emptied whenever the mode, the disabled
+terms or the weights change (`eval_set_*`), so a result computed under one
+setting is never served under another; tests cover this, and a test compares
+cached and direct results over random games in both modes.
 
 ## Terms
 
