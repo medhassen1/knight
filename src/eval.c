@@ -9,7 +9,25 @@
 
 static EvalMode mode = EVAL_FULL;
 
-void eval_set_mode(EvalMode m) { mode = m; }
+#define EVAL_CACHE_BITS 16
+typedef struct {
+    uint32_t check; /* upper half of the position hash, with the low bit forced on so empty slots never match */
+    int32_t score;
+} EvalCacheEntry;
+static EvalCacheEntry eval_cache[1u << EVAL_CACHE_BITS];
+static long cache_probes, cache_hits;
+
+void eval_cache_clear(void) { memset(eval_cache, 0, sizeof eval_cache); }
+void eval_cache_stats(long *probes, long *hits) {
+    *probes = cache_probes;
+    *hits = cache_hits;
+}
+void eval_cache_reset_stats(void) { cache_probes = cache_hits = 0; }
+
+void eval_set_mode(EvalMode m) {
+    if (m != mode) eval_cache_clear();
+    mode = m;
+}
 EvalMode eval_get_mode(void) { return mode; }
 
 const char *const eval_term_names[TERM_COUNT] = {
@@ -37,10 +55,16 @@ bool eval_weights_are_default(const EvalWeights *w) {
     return true;
 }
 
-void eval_set_weights(const EvalWeights *w) { weights = *w; }
+void eval_set_weights(const EvalWeights *w) {
+    if (memcmp(&weights, w, sizeof weights) != 0) eval_cache_clear();
+    weights = *w;
+}
 void eval_get_weights(EvalWeights *w) { *w = weights; }
 
-void eval_set_disabled_terms(unsigned mask) { disabled_terms = mask; }
+void eval_set_disabled_terms(unsigned mask) {
+    if (mask != disabled_terms) eval_cache_clear();
+    disabled_terms = mask;
+}
 unsigned eval_get_disabled_terms(void) { return disabled_terms; }
 
 const char *eval_term_short_name(int term) { return term >= 0 && term < TERM_COUNT ? term_short_names[term] : "?"; }
@@ -456,8 +480,17 @@ int evaluate_lazy(const Position *p, int alpha, int beta) {
 }
 
 int evaluate(const Position *p) {
-    if (mode == EVAL_CLASSIC) return evaluate_classic(p);
-    return evaluate_trace(p, NULL);
+    EvalCacheEntry *e = &eval_cache[p->hash & ((1u << EVAL_CACHE_BITS) - 1)];
+    uint32_t check = (uint32_t)(p->hash >> 32) | 1u;
+    cache_probes++;
+    if (e->check == check) {
+        cache_hits++;
+        return e->score;
+    }
+    int score = mode == EVAL_CLASSIC ? evaluate_classic(p) : evaluate_trace(p, NULL);
+    e->check = check;
+    e->score = score;
+    return score;
 }
 
 void eval_print_trace(const EvalTrace *tr, FILE *out) {

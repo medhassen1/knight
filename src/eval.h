@@ -99,7 +99,18 @@ void eval_print_trace(const EvalTrace *trace, FILE *out);
 #define LAZY_EVAL_MARGIN 300
 int evaluate_lazy(const Position *p, int alpha, int beta);
 
-/* Static evaluation in centipawns from the side to move's point of view. */
+/* Static evaluation in centipawns from the side to move's point of view.
+ *
+ * Results are kept in a small direct-mapped cache keyed by the position hash,
+ * because alpha-beta reaches the same position again and again by transposition
+ * (roughly a third of evaluations in a typical search are repeats). The cache is
+ * cleared whenever the mode, the disabled terms or the weights change, so it can
+ * never return a value computed under different settings. */
 int evaluate(const Position *p);
+
+/* Counters for the evaluation cache since the last reset. */
+void eval_cache_stats(long *probes, long *hits);
+void eval_cache_reset_stats(void);
+void eval_cache_clear(void);
 
 #endif
