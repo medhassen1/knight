@@ -22,7 +22,8 @@ static void usage(void) {
            "  knight perft N [FEN]        count leaf nodes to depth N\n"
            "  knight divide N [FEN]       per-move perft breakdown\n"
            "  knight bench [DEPTH] [--features LIST] [--weights W]   fixed-depth search benchmark (default 6)\n"
-           "  knight selfplay [MS] [PLY]  engine plays itself (default 100 ms, 120 plies)\n"
+           "  knight selfplay [MS] [PLY]  engine plays itself and prints the game (default 100 ms, 120 plies)\n"
+           "  knight selfplay --out FILE ...   same as datagen below: games written as labelled positions\n"
            "  knight eval FEN             evaluation of a position, term by term\n"
            "  knight match [options]      play one evaluation against another\n"
            "      --games N  --depth D  --nodes N  --movetime MS  --plies N\n"
@@ -342,6 +343,11 @@ int main(int argc, char **argv) {
             }
         }
         run_bench(depth);
+    } else if (strcmp(cmd, "selfplay") == 0 && argc > 2 && argv[2][0] == '-') {
+        /* `knight selfplay --out FILE ...` is the data generator under its other name. */
+        int rc = cmd_datagen(argc, argv);
+        tt_free();
+        return rc;
     } else if (strcmp(cmd, "selfplay") == 0) {
         run_selfplay(argc > 2 ? atol(argv[2]) : 100, argc > 3 ? atoi(argv[3]) : 120);
     } else if (strcmp(cmd, "epd") == 0) {
