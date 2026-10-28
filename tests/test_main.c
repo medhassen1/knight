@@ -17,6 +17,7 @@
 #include "test_datagen.h"
 #include "test_tune.h"
 #include "test_evalcache.h"
+#include "test_duel.h"
 
 int main(void) {
     engine_init();
@@ -185,6 +186,16 @@ int main(void) {
     RUN(test_eval_cache_counts_hits);
     RUN(test_eval_cache_is_cleared_when_settings_change);
     RUN(test_eval_cache_separates_the_two_sides_to_move);
+
+    RUN(test_duel_preflight_finds_names_and_reports_failures);
+    RUN(test_duel_plays_two_real_engines);
+    RUN(test_duel_matches_the_built_in_players);
+    RUN(test_duel_through_workers_and_pgn);
+    RUN(test_duel_referee_punishes_illegal_moves);
+    RUN(test_duel_referee_handles_crashing_engines);
+    RUN(test_duel_referee_forfeits_a_player_who_overruns_the_clock);
+    RUN(test_duel_real_engines_never_flag_on_a_short_clock);
+    RUN(test_duel_silent_engine_times_out);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);
