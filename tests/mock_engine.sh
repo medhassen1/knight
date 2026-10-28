@@ -5,6 +5,7 @@
 #   mock_engine.sh slow SEC  sleeps SEC seconds, then answers 0000
 #   mock_engine.sh silent    never answers a go
 #   mock_engine.sh noise     talks nonsense before and after a legal-looking handshake
+#   mock_engine.sh length    answers go with "bestmove N", N being the length of the last position line
 mode=$1
 delay=${2:-0}
 while IFS= read -r line; do
@@ -16,6 +17,7 @@ while IFS= read -r line; do
             echo "uciok"
             ;;
         isready) echo readyok ;;
+        position*) last_len=${#line} ;;
         ucinewgame) ;;
         go*)
             case "$mode" in
@@ -24,6 +26,7 @@ while IFS= read -r line; do
                 slow) sleep "$delay"; echo "bestmove 0000" ;;
                 silent) sleep 600 ;;
                 noise) echo "garbage garbage"; echo "bestmove zzzz" ;;
+                length) echo "bestmove ${last_len:-0}" ;;
             esac
             ;;
         quit) exit 0 ;;
