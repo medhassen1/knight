@@ -18,6 +18,11 @@
 
 #define DEFAULT_HASH_MB 16
 
+/* The longest command line handled whole. A "position ... moves" line carries
+ * about five bytes per ply, so this covers games of several thousand plies; the
+ * 64 KiB input buffer below is what bounds a single read. */
+#define MAX_LINE 32768
+
 static long opt_move_overhead = DEFAULT_MOVE_OVERHEAD;
 static bool opt_ponder;
 static bool opt_ownbook;
@@ -367,7 +372,7 @@ void uci_loop(void) {
     pos_startpos(&pos);
     if (!tt_resize(DEFAULT_HASH_MB)) fprintf(stderr, "warning: could not allocate hash table\n");
     search_poll_hook = search_poll;
-    char line[4096];
+    char line[MAX_LINE];
     while (!quit_requested) {
         if (pop_line(line, sizeof line)) {
             handle_line(&pos, line);
