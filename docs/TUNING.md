@@ -109,7 +109,7 @@ knight match --a full --b full --a-weights weights.txt --b-weights neutral \
     --nodes 20000 --games 1000 --concurrency 10
 ```
 
-Data generation took about 6.5 minutes on 10 cores; tuning takes ten seconds.
+Data generation took about five minutes on 10 cores; tuning takes ten seconds.
 The data was generated with the neutral weights; `knight datagen` plays with the
 shipped weights unless told otherwise, which is the better choice for a second
 round (tune again from the neutral basis on games played by the stronger engine).
