@@ -5,22 +5,32 @@ it in this list.
 
 ```
 types.h      moves, pieces, squares, limits
-bitboard.*   attack tables, slider attacks
+bitboard.*   attack tables, magic bitboard slider attacks
 position.*   board state, FEN, Zobrist keys
 makemove.c   make/unmake, attacked(), draw rules
 movegen.*    pseudo-legal and legal move lists
 notation.*   UCI and SAN text
 perft.*      correctness oracle for movegen
-eval*.c      static evaluation: tapered full version, classic baseline
+eval*.c      static evaluation: tapered full version with per-term weights,
+             a position-hash result cache, classic baseline
 pawns.*      pawn structure with a pawn hash table
 see.*        static exchange evaluation
-tt.*         transposition table: aged buckets
-search.*     iterative deepening alpha-beta with pruning and reductions
-uci.*        protocol loop, input polling
+tt.*         transposition table: aged buckets, prefetch
+timeman.*    clock budgets: soft and hard limits, stop rules
+search.*     iterative deepening alpha-beta with pruning and reductions, pondering
+book.*       opening book: binary format, weighted picks, PGN-like builder
+uci.*        protocol loop, input polling, options
 bench.*      bench and self-play drivers
 openings.*   opening lines for varied games
-match.*      evaluation-vs-evaluation match runner
+sprt.*       sequential probability ratio test
+pgn.*        PGN writer and move-list parser
+match.*      match runner: players, workers, SPRT, PGN
+uciclient.*  drives UCI engine processes over pipes
+duel.c       referee for matches between engine processes
+datagen.*    self-play data for tuning
+tune.*       Texel-style fit of evaluation term weights
 epd.*        EPD tactics suite runner
+bookcmd.c    the `knight book` command
 main.c       command line
 ```
 
@@ -40,12 +50,23 @@ freely without a second code path for unmake.
 
 ## Attacks
 
-Knights, kings and pawns use lookup tables. Sliders use the classical ray
-approach: for each direction, take the full ray from the square, find the
-nearest blocker with `lsb` (for directions in which square indices increase)
-or `msb` (for the others), and remove the ray beyond it. There is nothing to
-generate or seed, which keeps the code short and easy to audit. Magic
-bitboards are a possible later optimisation.
+Knights, kings and pawns use lookup tables. Sliders use **magic bitboards**:
+the occupancy bits that can change a slider's attack set (its rays without the
+last square of each) are masked, multiplied by a per-square constant and shifted
+down to index a table of precomputed attack sets. Rook tables hold 102 400
+entries and bishop tables 5 248.
+
+The constants are embedded in `bitboard.c`. At startup each one is validated by
+filling its table slice and checking that no two occupancies with different attack
+sets share an index; a constant that failed would be searched for again (the
+counter `bb_magic_fallbacks()` stays at zero, and a test checks it). The
+searcher behind `knight magics` uses a fixed-seed generator, so the embedded
+constants can be regenerated identically.
+
+The classical ray implementation (`rook_attacks_slow`, `bishop_attacks_slow`)
+stays as the reference the tables are built from and tested against: every
+square is compared over thousands of random occupancies. Switching to magics
+changed no node count anywhere, only speed (`docs/BENCHMARKS.md`).
 
 ## Moves
 
@@ -81,10 +102,17 @@ Three design points:
 
 ## Measuring strength
 
-`knight match` plays N games between two evaluation settings from 24 opening
-lines, colours swapped, and reports wins, draws, losses, score and an Elo
-estimate with a 95% interval. `--a-off` / `--b-off` switch individual terms
-off so each can be tested on its own. `knight epd FILE` runs a tactics suite.
+`knight match` plays N games between two players from 24 opening lines with
+colours swapped, and reports wins, draws, losses, score and an Elo estimate with
+a 95% interval. A player can differ from the other in evaluation (`--a`/`--b`),
+disabled terms, search features, evaluation weights, or be a separate UCI engine
+process. `--sprt` stops when a sequential test decides, `--concurrency` plays games
+in forked workers, `--pgn` saves them. See [MATCH.md](MATCH.md).
+`knight epd FILE` runs a tactics suite.
+
+Tuning ([TUNING.md](TUNING.md)) closes the loop: `knight datagen` plays games
+and records labelled quiet positions, `knight tune` fits term weights to them,
+and `knight match` decides whether the result is any good.
 
 ## Search
 
@@ -124,14 +152,24 @@ entry was written. `tt_new_search` advances the generation.
 
 Time control is cooperative: every 2048 nodes the search checks its hard
 limit, the node limit and `search_poll_hook`. The first iteration never
-stops, so a legal move is always available.
+stops, so a legal move is always available. The limits themselves come from
+`timeman.c` ([TIME.md](TIME.md)): a soft limit consulted between iterations and
+a hard limit that aborts the search, both derived from the clock, the increment,
+`movestogo` and the `Move Overhead` option, and stretched or shrunk by best-move
+stability and score drops. A search started with `go ponder` runs without
+limits until `ponderhit` (which starts the clock) or `stop`.
+
+Every move made in the main loop prefetches the child's transposition table
+bucket, which hides most of the memory latency of the probe at the start of the
+recursive call.
 
 ## UCI
 
 `uci.c` reads stdin through its own buffer using `poll`/`read`. While a
 search runs, the hook looks at the head of the buffer and acts on `stop`,
-`quit` and `isready`; any other command stays queued for the main loop. This
-is why `stop` works without threads.
+`quit`, `isready` and `ponderhit`; any other command stays queued for the main
+loop. This is why `stop` works without threads. Input is parsed defensively
+(strict numbers, over-long lines, unterminated last line); see [UCI.md](UCI.md).
 
 ## Testing
 
@@ -154,4 +192,23 @@ is why `stop` works without threads.
   them to be solved.
 - `tests/cli_test.sh`: perft, divide, eval, bench determinism, epd, match,
   error codes.
+- `tests/test_time.h`: clock budgets over a grid of inputs, stop rules, simulated
+  and real-clock games that never flag, forced moves, `ponderhit` and `stop`.
+- `tests/test_book.h`, `tests/uci_book.sh`: book construction and decoration
+  parsing, damaged-file rejection, weighted picks, byte-identical rebuild of the
+  bundled book, `OwnBook` through UCI.
+- `tests/test_sprt.h`, `tests/test_pgn.h`, `tests/test_runner.h`,
+  `tests/test_duel.h`: the SPRT (including simulated error rates), PGN round
+  trips, parallel workers agreeing with a single process, and engine matches
+  against real and scripted engines (`tests/mock_engine.sh`: illegal moves,
+  crashes, forfeits, silence).
+- `tests/test_weights.h`, `tests/test_datagen.h`, `tests/test_tune.h`: weights and
+  their file format, deterministic data generation independent of the worker
+  count, and the tuner recovering weights planted in synthetic data.
+- `tests/test_evalcache.h`: the evaluation cache is transparent and is cleared
+  whenever the mode, disabled terms or weights change.
+- `tests/uci_robust.sh`: hostile and malformed UCI input, over-long lines, binary
+  noise, `go infinite` + `stop`, pondering, `Move Overhead`, `EvalWeights`.
+- `tests/guards.sh`: published perft counts for six positions, the benchmark
+  node fingerprints and loose speed floors on the built binary.
 - `make debug` runs all of the above under AddressSanitizer and UBSan.
