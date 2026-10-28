@@ -35,6 +35,8 @@ typedef struct {
     const char *options_a[8], *options_b[8]; /* "Name=Value" UCI options for each engine */
     int n_options_a, n_options_b;
     long tc_base_ms, tc_inc_ms;           /* per-game clock for engine matches, 0 = none */
+    long timeout_slack_ms;                /* how long past movetime an engine may stay silent before it is
+                                             counted as failed (0 = 3000) */
 } MatchConfig;
 
 /* Games longer than this many consecutive plies of a clear lead are adjudicated. */

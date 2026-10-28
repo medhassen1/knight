@@ -145,7 +145,7 @@ GameOutcome duel_play_game(const Position *start, bool a_is_white, const MatchCo
             go.movetime = cfg->movetime;
             go.depth = cfg->depth;
             go.nodes = cfg->nodes;
-            timeout = cfg->movetime > 0 ? cfg->movetime + 3000 : 120000;
+            timeout = cfg->movetime > 0 ? cfg->movetime + (cfg->timeout_slack_ms ? cfg->timeout_slack_ms : 3000) : 120000;
         }
         char best[16];
         int score = 0;
