@@ -19,7 +19,7 @@ typedef struct {
     char termination[32]; /* "checkmate", "adjudicated", ... */
     int round;
     char date[16];        /* "2026.10.28" */
-    char event[48];
+    char event[80];
 } PgnGame;
 
 /* Format the game as PGN text (tags, blank line, movetext wrapped at 80
