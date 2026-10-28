@@ -184,3 +184,64 @@ static void test_en_passant_discovered_check_is_illegal(void) {
 }
 
 #endif
+
+static uint64_t magic_test_rng = 0x1234567890ABCDEFULL;
+static Bitboard magic_test_rand(void) {
+    uint64_t x = magic_test_rng;
+    x ^= x << 13;
+    x ^= x >> 7;
+    x ^= x << 17;
+    magic_test_rng = x;
+    return x;
+}
+
+static void test_magic_tables_match_the_reference_rays(void) {
+    CHECK(bb_magic_fallbacks() == 0); /* every embedded constant validated at startup */
+    for (int sq = 0; sq < 64; sq++) {
+        CHECK(bishop_attacks(sq, 0) == bishop_attacks_slow(sq, 0));
+        CHECK(rook_attacks(sq, 0) == rook_attacks_slow(sq, 0));
+        CHECK(bishop_attacks(sq, ~0ULL) == bishop_attacks_slow(sq, ~0ULL));
+        CHECK(rook_attacks(sq, ~0ULL) == rook_attacks_slow(sq, ~0ULL));
+        for (int i = 0; i < 400; i++) {
+            Bitboard occ = magic_test_rand() & magic_test_rand(); /* about a quarter of the board */
+            if (i % 3 == 0) occ = magic_test_rand();
+            CHECK(bishop_attacks(sq, occ) == bishop_attacks_slow(sq, occ));
+            CHECK(rook_attacks(sq, occ) == rook_attacks_slow(sq, occ));
+            CHECK(queen_attacks(sq, occ) == (bishop_attacks_slow(sq, occ) | rook_attacks_slow(sq, occ)));
+        }
+    }
+}
+
+static void test_magic_tables_ignore_irrelevant_bits(void) {
+    /* The edge squares at the end of a ray, and the slider's own square, never change the result. */
+    for (int sq = 0; sq < 64; sq++) {
+        Bitboard occ = magic_test_rand();
+        Bitboard with_self = occ | BB(sq), without_self = occ & ~BB(sq);
+        CHECK(rook_attacks(sq, with_self) == rook_attacks(sq, without_self));
+        CHECK(bishop_attacks(sq, with_self) == bishop_attacks(sq, without_self));
+        CHECK((rook_attacks(sq, occ) & BB(sq)) == 0);
+        CHECK((bishop_attacks(sq, occ) & BB(sq)) == 0);
+    }
+}
+
+static void test_magic_search_finds_a_valid_constant(void) {
+    /* The generator behind `knight magics`: whatever it finds must reproduce the rays. */
+    for (int sq = 0; sq < 64; sq += 9) {
+        for (int rook = 0; rook < 2; rook++) {
+            Bitboard magic = bb_search_magic(sq, rook);
+            const Magic *m = rook ? &rook_magic[sq] : &bishop_magic[sq];
+            Bitboard seen[4096];
+            for (int i = 0; i < 4096; i++) seen[i] = ~0ULL;
+            Bitboard sub = 0;
+            bool ok = true;
+            do {
+                size_t idx = (size_t)((sub * magic) >> m->shift);
+                Bitboard want = rook ? rook_attacks_slow(sq, sub) : bishop_attacks_slow(sq, sub);
+                if (seen[idx] == ~0ULL) seen[idx] = want;
+                else if (seen[idx] != want) ok = false;
+                sub = (sub - m->mask) & m->mask;
+            } while (sub);
+            CHECK(ok);
+        }
+    }
+}
