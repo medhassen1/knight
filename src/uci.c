@@ -281,6 +281,18 @@ static void cmd_setoption(char *args) {
         opt_ponder = strcmp(value, "true") == 0;
         return;
     }
+    if (strcmp(name, "EvalWeights") == 0 && value) {
+        EvalWeights w;
+        char err[200] = "";
+        if (strcmp(value, "shipped") == 0 || strcmp(value, "<default>") == 0) eval_weights_shipped(&w);
+        else if (strcmp(value, "neutral") == 0) eval_weights_default(&w);
+        else if (!eval_weights_load(value, &w, err, sizeof err)) {
+            printf("info string %s\n", err);
+            return;
+        }
+        eval_set_weights(&w);
+        return;
+    }
     if (strcmp(name, "OwnBook") == 0 && value) {
         opt_ownbook = strcmp(value, "true") == 0;
         book_reload();
@@ -316,6 +328,7 @@ static void handle_line(Position *p, char *line) {
         printf("option name Clear Hash type button\n");
         printf("option name Move Overhead type spin default %d min 0 max 5000\n", DEFAULT_MOVE_OVERHEAD);
         printf("option name Ponder type check default false\n");
+        printf("option name EvalWeights type string default shipped\n");
         printf("option name OwnBook type check default false\n");
         printf("option name BookFile type string default <default>\n");
         printf("option name Book Seed type spin default 0 min 0 max 2147483647\n");
