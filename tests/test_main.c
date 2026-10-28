@@ -22,6 +22,7 @@
 int main(void) {
     engine_init();
     tt_resize(16);
+    capture_startup_weights_and_go_neutral();
 
     RUN(test_bitboard_attacks);
     RUN(test_fen_round_trip);
@@ -110,6 +111,9 @@ int main(void) {
     RUN(test_losing_captures_are_not_played);
     RUN(test_bench_signature_is_stable);
     RUN(test_bench_signature_matches_the_recorded_value);
+    RUN(test_bench_signature_with_shipped_weights);
+    RUN(test_shipped_weights_are_what_the_engine_starts_with);
+    RUN(test_shipped_weights_survive_a_save_and_load);
     RUN(test_null_move_round_trip);
     RUN(test_null_move_blocks_repetition_detection);
 

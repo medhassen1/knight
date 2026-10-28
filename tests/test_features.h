@@ -372,6 +372,22 @@ static void test_bench_signature_matches_the_recorded_value(void) {
     search_set_features(saved);
 }
 
+/* The same fingerprint with the weights the engine ships: this is the search
+ * and evaluation a game actually plays. The neutral values above guard the raw
+ * terms; these guard the tuned table. */
+static void test_bench_signature_with_shipped_weights(void) {
+    unsigned saved = search_features();
+    EvalWeights saved_weights, shipped;
+    eval_get_weights(&saved_weights);
+    eval_weights_shipped(&shipped);
+    eval_set_weights(&shipped);
+    search_set_features(SF_DEFAULT);
+    CHECK_EQ_U64(bench_nodes(5), 28620);
+    CHECK_EQ_U64(bench_nodes(6), 52352);
+    eval_set_weights(&saved_weights);
+    search_set_features(saved);
+}
+
 static void test_bench_signature_is_stable(void) {
     unsigned saved = search_features();
     search_set_features(SF_DEFAULT);

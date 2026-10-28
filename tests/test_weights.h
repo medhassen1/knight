@@ -8,6 +8,18 @@
 #include "harness.h"
 #include "position.h"
 
+/* The unit tests of individual evaluation terms describe the raw terms, so the
+ * test driver switches to the neutral weights before running them and keeps
+ * what the engine started with here. */
+static EvalWeights startup_weights;
+
+static void capture_startup_weights_and_go_neutral(void) {
+    eval_get_weights(&startup_weights);
+    EvalWeights neutral;
+    eval_weights_default(&neutral);
+    eval_set_weights(&neutral);
+}
+
 static const char *const WEIGHT_FENS[] = {
     STARTPOS_FEN,
     "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
@@ -126,6 +138,30 @@ static void test_weights_file_rejects_bad_input(void) {
     CHECK(write_text(path, "mobility 100 100 extra\n"));
     CHECK(!eval_weights_load(path, &w, err, sizeof err));
     CHECK(!eval_weights_load("/nonexistent/weights.txt", &w, err, sizeof err) && strstr(err, "cannot open") != NULL);
+    unlink(path);
+}
+
+static void test_shipped_weights_are_what_the_engine_starts_with(void) {
+    EvalWeights shipped, neutral;
+    eval_weights_shipped(&shipped);
+    eval_weights_default(&neutral);
+    for (int t = 0; t < TERM_COUNT; t++) {
+        CHECK(startup_weights.mg[t] == shipped.mg[t] && startup_weights.eg[t] == shipped.eg[t]);
+        CHECK(shipped.mg[t] >= EVAL_WEIGHT_MIN && shipped.mg[t] <= EVAL_WEIGHT_MAX);
+        CHECK(shipped.eg[t] >= EVAL_WEIGHT_MIN && shipped.eg[t] <= EVAL_WEIGHT_MAX);
+    }
+    CHECK(!eval_weights_are_default(&shipped)); /* it really is a tuned table */
+    CHECK(eval_weights_are_default(&neutral));
+}
+
+static void test_shipped_weights_survive_a_save_and_load(void) {
+    char path[64], err[200] = "";
+    snprintf(path, sizeof path, "/tmp/knight-shipped-%d.txt", (int)getpid());
+    EvalWeights shipped, back;
+    eval_weights_shipped(&shipped);
+    CHECK(eval_weights_save(path, &shipped, "shipped weights"));
+    CHECK(eval_weights_load(path, &back, err, sizeof err));
+    for (int t = 0; t < TERM_COUNT; t++) CHECK(back.mg[t] == shipped.mg[t] && back.eg[t] == shipped.eg[t]);
     unlink(path);
 }
 
