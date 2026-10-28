@@ -201,6 +201,9 @@ int main(void) {
     RUN(test_duel_referee_forfeits_a_player_who_overruns_the_clock);
     RUN(test_duel_real_engines_never_flag_on_a_short_clock);
     RUN(test_duel_silent_engine_times_out);
+    RUN(test_client_sends_lines_of_any_length);
+    RUN(test_engine_reads_long_position_lines_whole);
+    RUN(test_duel_games_past_move_one_hundred_are_not_failures);
 
     RUN(test_random_games_keep_invariants);
     RUN(test_search_returns_legal_moves_from_random_positions);

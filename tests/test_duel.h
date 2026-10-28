@@ -6,6 +6,7 @@
 
 #include "harness.h"
 #include "match.h"
+#include "uciclient.h"
 
 /* The engine under test is the freshly built ./knight; these tests need it. */
 static bool have_knight_binary(void) { return access("./knight", X_OK) == 0 && access("tests/mock_engine.sh", R_OK) == 0; }
@@ -165,6 +166,76 @@ static void test_duel_silent_engine_times_out(void) {
     MatchResult r = mock_match("silent", "0", 50, 0, sink); /* the referee waits movetime + 300 ms here */
     CHECK(r.games == 2 && r.losses == 2);
     CHECK(log_contains(sink, "engine failure"));
+    fclose(sink);
+}
+
+/* A game of hundreds of plies makes a position line of several kilobytes. An
+ * earlier client truncated lines at 1 KiB, which showed up as "engine failure"
+ * in every game that ran past move 100. */
+static char *long_move_list(int plies) {
+    static const char *cycle[] = {"g1f3", "g8f6", "f3g1", "f6g8"};
+    char *s = malloc((size_t)plies * 5 + 1);
+    size_t len = 0;
+    for (int i = 0; i < plies; i++) len += (size_t)sprintf(s + len, "%s%s", len ? " " : "", cycle[i % 4]);
+    return s;
+}
+
+static void test_client_sends_lines_of_any_length(void) {
+    if (!have_knight_binary()) return;
+    UciEngine e;
+    char err[200] = "";
+    CHECK(uci_engine_start(&e, "sh tests/mock_engine.sh length", err, sizeof err));
+    UciGo go = {.movetime = 10};
+    for (int plies = 10; plies <= 4000; plies *= 4) {
+        char *moves = long_move_list(plies);
+        char best[32];
+        int score;
+        CHECK(uci_engine_search(&e, moves, &go, 5000, best, sizeof best, &score, err, sizeof err));
+        CHECK((size_t)atol(best) == strlen("position startpos moves ") + strlen(moves)); /* nothing was cut */
+        free(moves);
+    }
+    uci_engine_stop(&e);
+}
+
+static void test_engine_reads_long_position_lines_whole(void) {
+    if (!have_knight_binary()) return;
+    UciEngine e;
+    char err[200] = "";
+    CHECK(uci_engine_start(&e, "./knight", err, sizeof err));
+    /* 1201 plies of knight shuffling end with White's g1f3 played: Black to move,
+     * the starting position except for the knight. A line cut at 4 KiB would stop
+     * somewhere else in the cycle. */
+    char *moves = long_move_list(1201);
+    size_t n = strlen(moves) + 40;
+    char *cmd = malloc(n);
+    snprintf(cmd, n, "position startpos moves %s", moves);
+    CHECK(uci_engine_send(&e, cmd));
+    CHECK(uci_engine_send(&e, "d"));
+    char line[512];
+    bool saw = false;
+    for (int i = 0; i < 40 && !saw; i++) {
+        if (uci_engine_read_line(&e, line, sizeof line, 3000) != 1) break;
+        if (strncmp(line, "fen: ", 5) == 0) {
+            CHECK_STR(line + 5, "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1201 601");
+            saw = true;
+        }
+    }
+    CHECK(saw);
+    free(cmd);
+    free(moves);
+    uci_engine_stop(&e);
+}
+
+static void test_duel_games_past_move_one_hundred_are_not_failures(void) {
+    if (!have_knight_binary()) return;
+    MatchConfig cfg = duel_cfg("./knight", "./knight", 2);
+    cfg.depth = 1; /* fast games that run long */
+    cfg.max_plies = 330;
+    cfg.random_plies = 2;
+    FILE *sink = tmpfile();
+    MatchResult r = run_match(&cfg, sink);
+    CHECK(r.games == 2);
+    CHECK(!log_contains(sink, "engine failure"));
     fclose(sink);
 }
 
